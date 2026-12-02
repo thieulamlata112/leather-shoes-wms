@@ -7,7 +7,7 @@ import openpyxl
 sys.stdout.reconfigure(encoding='utf-8')
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "warehouse.db")
-EXCEL_PATH = r"D:\Downloads\KingsMan (1).xlsx"
+EXCEL_PATH = r"D:\Downloads\KingsMan (2).xlsx"
 
 def clean_code(val):
     if not val:
@@ -63,6 +63,20 @@ def guess_category_and_info(code):
         cat = "Phụ Kiện Da"
         material = "Da bò nguyên tấm"
         color = "Đen/Nâu"
+    elif c_upper.startswith("OX"):
+        cat = "Oxford"
+        if "N" in c_upper: color = "Nâu"
+        else: color = "Đen"
+    elif c_upper.startswith("WT") or c_upper.startswith("WL"):
+        cat = "Wingtip / Wholecut"
+        if "N" in c_upper: color = "Nâu"
+        else: color = "Đen"
+    elif c_upper == "CR":
+        cat = "Giày Da Caro"
+        color = "Đen"
+    elif "VÁ TRẮNG" in c_upper:
+        cat = "Giày Da"
+        color = "Trắng"
 
     name = f"Giày Da Kingsman {code}" if cat != "Phụ Kiện Da" else f"Thắt Lưng Da Kingsman {code}"
     return cat, name, color, material
@@ -263,15 +277,26 @@ def run_import():
                 continue
 
             src_wh = 1 if str(wh_val).strip().lower() == 'ở nhà' else 2
-            date_str = dt_val.strftime("%Y-%m-%d %H:%M:%S") if isinstance(dt_val, datetime) else "2026-05-05 00:00:00"
+            date_str = dt_val.strftime("%Y-%m-%d %H:%M:%S") if isinstance(dt_val, datetime) else (f"{str(dt_val).strip()[:10]} 00:00:00" if dt_val else "2026-05-05 00:00:00")
             tx_code = f"PX-{r:04d}"
 
-            note_full = f"{platform} | {phone} | {addr}".strip(" |")
+            phone_str = str(phone).strip() if phone is not None else ""
+            addr_str = str(addr).strip() if addr is not None else ""
+            plat_str = str(platform).strip() if platform is not None else "Khác"
+            if phone_str.upper() == "K":
+                phone_clean = None
+            else:
+                digits = "".join(ch for ch in phone_str if ch.isdigit())
+                phone_clean = digits if len(digits) >= 9 else (phone_str or None)
+            addr_clean = None if (not addr_str or addr_str.upper() == "K") else addr_str
+            plat_clean = "Khác" if (not plat_str or plat_str.upper() == "K") else plat_str
+
+            note_full = f"{plat_clean} | {phone_str or 'K'} | {addr_str or 'K'}".strip(" |")
 
             cursor.execute("""
-            INSERT INTO transactions (code, type, source_warehouse_id, partner_name, total_quantity, total_amount, notes, created_at)
-            VALUES (?, 'OUTBOUND', ?, ?, ?, ?, ?, ?);
-            """, (tx_code, src_wh, str(cust_name).strip(), qty, qty * price, note_full, date_str))
+            INSERT INTO transactions (code, type, source_warehouse_id, partner_name, customer_phone, customer_address, platform, status, total_quantity, total_amount, notes, created_at)
+            VALUES (?, 'OUTBOUND', ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?);
+            """, (tx_code, src_wh, str(cust_name).strip(), phone_clean, addr_clean, plat_clean, qty, qty * price, note_full, date_str))
             tx_id = cursor.lastrowid
 
             v_id = variant_id_map.get((code, sz))

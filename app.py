@@ -190,7 +190,7 @@ def resync_from_excel():
     try:
         import import_kingsman
         import_kingsman.run_import()
-        return {"success": True, "message": "Đã đồng bộ lại toàn bộ dữ liệu từ file Excel KingsMan (1).xlsx thành công!"}
+        return {"success": True, "message": "Đã đồng bộ lại toàn bộ dữ liệu từ file Excel KingsMan (2).xlsx thành công!"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Lỗi khi đồng bộ: {str(e)}")
 
