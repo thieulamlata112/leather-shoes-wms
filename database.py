@@ -97,6 +97,15 @@ def init_db():
     );
     """)
 
+    # Tự động nâng cấp bảng products nếu thiếu cột has_size / track_inventory
+    existing_prod_cols = [row[1] for row in cursor.execute("PRAGMA table_info(products);").fetchall()]
+    for col_name, col_type in [
+        ("has_size", "INTEGER DEFAULT 1"),
+        ("track_inventory", "INTEGER DEFAULT 1")
+    ]:
+        if col_name not in existing_prod_cols:
+            cursor.execute(f"ALTER TABLE products ADD COLUMN {col_name} {col_type};")
+
     # Tự động nâng cấp bảng transactions nếu đã tồn tại nhưng thiếu các cột mới
     existing_cols = [row[1] for row in cursor.execute("PRAGMA table_info(transactions);").fetchall()]
     new_cols = [
@@ -128,7 +137,38 @@ def init_db():
 
     conn.commit()
     seed_initial_data(conn)
+    ensure_default_accessories(conn)
     conn.close()
+
+def ensure_default_accessories(conn):
+    """Đảm bảo các mã phụ kiện không size (như Dây Lưng) luôn tồn tại để lên phiếu xuất & báo cáo."""
+    cursor = conn.cursor()
+    row = cursor.execute("SELECT id FROM products WHERE LOWER(code) = LOWER('Dây Lưng');").fetchone()
+    if not row:
+        cursor.execute("""
+            INSERT INTO products (
+                code, name, category, material, color, cost_price, retail_price,
+                min_stock_per_size, notes, has_size, track_inventory
+            )
+            VALUES (
+                'Dây Lưng', 'Dây Lưng Da Bò Kingsman', 'Phụ Kiện Da', 'Da bò nguyên tấm',
+                'Đen/Nâu', 150000, 360000, 0,
+                'Phụ kiện không có size, tạm chưa theo dõi tồn kho - dùng ghi nhận phiếu xuất & báo cáo',
+                0, 0
+            );
+        """)
+        p_id = cursor.lastrowid
+    else:
+        p_id = row["id"]
+        cursor.execute("UPDATE products SET has_size = 0, track_inventory = 0, min_stock_per_size = 0 WHERE id = ?;", (p_id,))
+
+    var_row = cursor.execute("SELECT id FROM product_variants WHERE product_id = ? AND size = 0;", (p_id,)).fetchone()
+    if not var_row:
+        cursor.execute("""
+            INSERT INTO product_variants (product_id, size, barcode)
+            VALUES (?, 0, 'DAY-LUNG-FS');
+        """, (p_id,))
+    conn.commit()
 
 def seed_initial_data(conn):
     cursor = conn.cursor()
@@ -474,11 +514,15 @@ def execute_stock_transaction(tx_data: Dict[str, Any]):
         notes = tx_data.get("notes", "")
         items = tx_data.get("items", []) # [{variant_id, size, quantity, unit_price, actual_quantity}]
 
-        # Tạo mã giao dịch tự động
+        # Tạo mã giao dịch tự động (chống trùng mã nếu tạo 2 phiếu trong cùng 1 giây)
         now_str = datetime.now().strftime("%Y%m%d-%H%M%S")
         prefix_map = {"INBOUND": "PN", "OUTBOUND": "PX", "TRANSFER": "PC", "AUDIT": "PK"}
         prefix = prefix_map.get(tx_type, "TX")
         tx_code = f"{prefix}-{now_str}"
+        suffix = 1
+        while cursor.execute("SELECT 1 FROM transactions WHERE code = ?;", (tx_code,)).fetchone():
+            suffix += 1
+            tx_code = f"{prefix}-{now_str}-{suffix}"
 
         total_qty = 0
         total_amt = 0
@@ -505,11 +549,26 @@ def execute_stock_transaction(tx_data: Dict[str, Any]):
             system_qty = item.get("system_quantity")
             actual_qty = item.get("actual_quantity")
 
-            if size not in SUPPORTED_SIZES:
-                raise ValueError(f"Size {size} khong nam trong dai size duoc ho tro.")
+            v_meta = cursor.execute("""
+                SELECT p.code, COALESCE(p.has_size, 1) as has_size, COALESCE(p.track_inventory, 1) as track_inventory
+                FROM product_variants pv
+                JOIN products p ON p.id = pv.product_id
+                WHERE pv.id = ?;
+            """, (variant_id,)).fetchone()
+            if not v_meta:
+                raise ValueError(f"Không tìm thấy biến thể sản phẩm (variant_id={variant_id}).")
+
+            has_size = int(v_meta["has_size"])
+            track_inventory = int(v_meta["track_inventory"])
+
+            if has_size == 1:
+                if size not in SUPPORTED_SIZES:
+                    raise ValueError(f"Size {size} khong nam trong dai size duoc ho tro.")
+            else:
+                size = 0
 
             if tx_type in {"INBOUND", "OUTBOUND", "TRANSFER"} and qty <= 0:
-                raise ValueError(f"So luong giao dich cho size {size} phai lon hon 0.")
+                raise ValueError(f"So luong giao dich phai lon hon 0.")
 
             if tx_type == "AUDIT":
                 if actual_qty is None:
@@ -518,7 +577,7 @@ def execute_stock_transaction(tx_data: Dict[str, Any]):
                 if actual_qty < 0:
                     raise ValueError(f"So luong kiem ke thuc te cua size {size} khong duoc am.")
 
-            if tx_type in {"OUTBOUND", "TRANSFER"}:
+            if track_inventory == 1 and tx_type in {"OUTBOUND", "TRANSFER"}:
                 available_qty = get_inventory_quantity(variant_id, source_wh)
                 if qty > available_qty:
                     raise ValueError(
@@ -535,50 +594,51 @@ def execute_stock_transaction(tx_data: Dict[str, Any]):
             VALUES (?, ?, ?, ?, ?, ?, ?);
             """, (tx_id, variant_id, size, qty, price, system_qty, actual_qty))
 
-            # Cập nhật tồn kho theo loại giao dịch
-            if tx_type == "INBOUND":
-                # Cộng tồn tại target_wh
-                cursor.execute("""
-                INSERT INTO inventory (variant_id, warehouse_id, quantity)
-                VALUES (?, ?, ?)
-                ON CONFLICT(variant_id, warehouse_id) DO UPDATE SET 
-                quantity = quantity + excluded.quantity,
-                updated_at = CURRENT_TIMESTAMP;
-                """, (variant_id, target_wh, qty))
+            # Cập nhật tồn kho theo loại giao dịch (chỉ với sản phẩm có quản lý kho)
+            if track_inventory == 1:
+                if tx_type == "INBOUND":
+                    # Cộng tồn tại target_wh
+                    cursor.execute("""
+                    INSERT INTO inventory (variant_id, warehouse_id, quantity)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(variant_id, warehouse_id) DO UPDATE SET 
+                    quantity = quantity + excluded.quantity,
+                    updated_at = CURRENT_TIMESTAMP;
+                    """, (variant_id, target_wh, qty))
 
-            elif tx_type == "OUTBOUND":
-                # Trừ tồn tại source_wh
-                cursor.execute("""
-                UPDATE inventory 
-                SET quantity = quantity - ?, updated_at = CURRENT_TIMESTAMP
-                WHERE variant_id = ? AND warehouse_id = ?;
-                """, (qty, variant_id, source_wh))
+                elif tx_type == "OUTBOUND":
+                    # Trừ tồn tại source_wh
+                    cursor.execute("""
+                    UPDATE inventory 
+                    SET quantity = quantity - ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE variant_id = ? AND warehouse_id = ?;
+                    """, (qty, variant_id, source_wh))
 
-            elif tx_type == "TRANSFER":
-                # Trừ tại source_wh, cộng tại target_wh
-                cursor.execute("""
-                UPDATE inventory 
-                SET quantity = quantity - ?, updated_at = CURRENT_TIMESTAMP
-                WHERE variant_id = ? AND warehouse_id = ?;
-                """, (qty, variant_id, source_wh))
+                elif tx_type == "TRANSFER":
+                    # Trừ tại source_wh, cộng tại target_wh
+                    cursor.execute("""
+                    UPDATE inventory 
+                    SET quantity = quantity - ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE variant_id = ? AND warehouse_id = ?;
+                    """, (qty, variant_id, source_wh))
 
-                cursor.execute("""
-                INSERT INTO inventory (variant_id, warehouse_id, quantity)
-                VALUES (?, ?, ?)
-                ON CONFLICT(variant_id, warehouse_id) DO UPDATE SET 
-                quantity = quantity + excluded.quantity,
-                updated_at = CURRENT_TIMESTAMP;
-                """, (variant_id, target_wh, qty))
+                    cursor.execute("""
+                    INSERT INTO inventory (variant_id, warehouse_id, quantity)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(variant_id, warehouse_id) DO UPDATE SET 
+                    quantity = quantity + excluded.quantity,
+                    updated_at = CURRENT_TIMESTAMP;
+                    """, (variant_id, target_wh, qty))
 
-            elif tx_type == "AUDIT":
-                # Đặt lại số tồn chính xác bằng actual_quantity
-                cursor.execute("""
-                INSERT INTO inventory (variant_id, warehouse_id, quantity)
-                VALUES (?, ?, ?)
-                ON CONFLICT(variant_id, warehouse_id) DO UPDATE SET 
-                quantity = excluded.quantity,
-                updated_at = CURRENT_TIMESTAMP;
-                """, (variant_id, target_wh, actual_qty))
+                elif tx_type == "AUDIT":
+                    # Đặt lại số tồn chính xác bằng actual_quantity
+                    cursor.execute("""
+                    INSERT INTO inventory (variant_id, warehouse_id, quantity)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(variant_id, warehouse_id) DO UPDATE SET 
+                    quantity = excluded.quantity,
+                    updated_at = CURRENT_TIMESTAMP;
+                    """, (variant_id, target_wh, actual_qty))
 
         # Cập nhật lại tổng số lượng và tiền trên phiếu
         if tx_type == "TRANSFER":
@@ -642,9 +702,17 @@ def cancel_transaction(tx_id: int) -> Dict[str, Any]:
         source_wh = tx_dict.get("source_warehouse_id")
         target_wh = tx_dict.get("target_warehouse_id")
 
-        items = cursor.execute("SELECT * FROM transaction_items WHERE transaction_id = ?;", (tx_id,)).fetchall()
+        items = cursor.execute("""
+            SELECT ti.*, COALESCE(p.track_inventory, 1) as track_inventory
+            FROM transaction_items ti
+            JOIN product_variants pv ON pv.id = ti.variant_id
+            JOIN products p ON p.id = pv.product_id
+            WHERE ti.transaction_id = ?;
+        """, (tx_id,)).fetchall()
 
         for it in items:
+            if int(it["track_inventory"]) == 0:
+                continue
             v_id = it["variant_id"]
             qty = it["quantity"]
 
@@ -732,6 +800,8 @@ def get_dashboard_stats():
         JOIN products p ON p.id = pv.product_id
         JOIN warehouses w ON w.id = i.warehouse_id
         WHERE i.quantity <= p.min_stock_per_size
+          AND COALESCE(p.track_inventory, 1) = 1
+          AND pv.size > 0
         ORDER BY i.quantity ASC, pv.size ASC;
     """).fetchall()
     
@@ -796,8 +866,11 @@ def get_transactions_list(limit: int = 50, tx_type: Optional[str] = None):
         items = conn.execute("""
             SELECT 
                 ti.*,
+                p.id as product_id,
                 p.code as product_code,
-                p.name as product_name
+                p.name as product_name,
+                COALESCE(p.has_size, 1) as has_size,
+                COALESCE(p.track_inventory, 1) as track_inventory
             FROM transaction_items ti
             JOIN product_variants pv ON pv.id = ti.variant_id
             JOIN products p ON p.id = pv.product_id
@@ -807,6 +880,222 @@ def get_transactions_list(limit: int = 50, tx_type: Optional[str] = None):
         result.append(t_dict)
     conn.close()
     return result
+
+def update_transaction(tx_id: int, update_data: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Chỉnh sửa thủ công phiếu giao dịch trong Sổ Lịch Sử Giao Dịch:
+    - Cập nhật thông tin chung (khách hàng, SĐT, địa chỉ, nền tảng, thời gian, kho, ghi chú)
+    - Cập nhật danh sách mặt hàng (mã sản phẩm, size, số lượng, đơn giá)
+    - Tự động tính lại chênh lệch tồn kho nguyên tử (chỉ cho sản phẩm có track_inventory = 1 và phiếu chưa bị hủy).
+    """
+    conn = get_db()
+    cursor = conn.cursor()
+
+    def get_inv(v_id: int, wh_id: int) -> int:
+        r = cursor.execute(
+            "SELECT quantity FROM inventory WHERE variant_id = ? AND warehouse_id = ?;",
+            (v_id, wh_id)
+        ).fetchone()
+        return int(r["quantity"]) if r else 0
+
+    def add_inv(v_id: int, wh_id: int, delta: int):
+        cursor.execute("""
+            INSERT INTO inventory (variant_id, warehouse_id, quantity)
+            VALUES (?, ?, ?)
+            ON CONFLICT(variant_id, warehouse_id) DO UPDATE SET
+                quantity = quantity + excluded.quantity,
+                updated_at = CURRENT_TIMESTAMP;
+        """, (v_id, wh_id, delta))
+
+    try:
+        tx = cursor.execute("SELECT * FROM transactions WHERE id = ?;", (tx_id,)).fetchone()
+        if not tx:
+            raise ValueError("Không tìm thấy phiếu giao dịch cần chỉnh sửa.")
+
+        tx_dict = dict(tx)
+        tx_type = tx_dict["type"].upper()
+        is_cancelled = tx_dict.get("status") == "CANCELLED"
+
+        old_source_wh = tx_dict.get("source_warehouse_id")
+        old_target_wh = tx_dict.get("target_warehouse_id")
+
+        new_partner = update_data.get("partner_name", tx_dict.get("partner_name"))
+        new_phone = update_data.get("customer_phone", tx_dict.get("customer_phone"))
+        new_address = update_data.get("customer_address", tx_dict.get("customer_address"))
+        new_platform = update_data.get("platform", tx_dict.get("platform") or "Khác")
+        new_notes = update_data.get("notes", tx_dict.get("notes"))
+        new_created_at = update_data.get("created_at", tx_dict.get("created_at"))
+        new_source_wh = update_data.get("source_warehouse_id", old_source_wh)
+        new_target_wh = update_data.get("target_warehouse_id", old_target_wh)
+
+        if tx_type == "TRANSFER" and new_source_wh == new_target_wh:
+            raise ValueError("Kho gửi và kho nhận không được trùng nhau.")
+
+        old_items = cursor.execute("""
+            SELECT ti.*, COALESCE(p.track_inventory, 1) as track_inventory
+            FROM transaction_items ti
+            JOIN product_variants pv ON pv.id = ti.variant_id
+            JOIN products p ON p.id = pv.product_id
+            WHERE ti.transaction_id = ?;
+        """, (tx_id,)).fetchall()
+
+        new_items = update_data.get("items")
+        has_items_update = new_items is not None
+        wh_changed = (new_source_wh != old_source_wh) or (new_target_wh != old_target_wh)
+
+        # Nếu phiếu còn hiệu lực và có sửa mặt hàng hoặc đổi kho -> đồng bộ lại tồn kho
+        if not is_cancelled and tx_type in ("OUTBOUND", "INBOUND", "TRANSFER") and (has_items_update or wh_changed):
+            # Bước 1: Hoàn ngược tác động kho của các dòng cũ
+            for oit in old_items:
+                if int(oit["track_inventory"]) == 0:
+                    continue
+                ov_id = oit["variant_id"]
+                oqty = int(oit["quantity"])
+                if tx_type == "OUTBOUND" and old_source_wh:
+                    add_inv(ov_id, old_source_wh, oqty)
+                elif tx_type == "INBOUND" and old_target_wh:
+                    add_inv(ov_id, old_target_wh, -oqty)
+                elif tx_type == "TRANSFER":
+                    if old_source_wh:
+                        add_inv(ov_id, old_source_wh, oqty)
+                    if old_target_wh:
+                        add_inv(ov_id, old_target_wh, -oqty)
+
+            # Xác định danh sách dòng mới để áp dụng
+            items_to_apply = new_items if has_items_update else [
+                {
+                    "variant_id": oit["variant_id"],
+                    "size": oit["size"],
+                    "quantity": oit["quantity"],
+                    "unit_price": oit["unit_price"]
+                } for oit in old_items
+            ]
+
+            if not items_to_apply:
+                raise ValueError("Phiếu giao dịch phải có ít nhất 1 mặt hàng.")
+
+            # Xóa chi tiết cũ và ghi chi tiết mới
+            if has_items_update:
+                cursor.execute("DELETE FROM transaction_items WHERE transaction_id = ?;", (tx_id,))
+
+            total_qty = 0
+            total_amt = 0.0
+
+            for it in items_to_apply:
+                v_id = int(it["variant_id"])
+                qty = int(it["quantity"])
+                size = int(it.get("size", 0))
+                price = 0.0 if tx_type == "TRANSFER" else float(it.get("unit_price", 0))
+
+                if qty <= 0:
+                    raise ValueError("Số lượng từng mặt hàng phải lớn hơn 0.")
+
+                v_meta = cursor.execute("""
+                    SELECT p.code, COALESCE(p.has_size, 1) as has_size, COALESCE(p.track_inventory, 1) as track_inventory
+                    FROM product_variants pv
+                    JOIN products p ON p.id = pv.product_id
+                    WHERE pv.id = ?;
+                """, (v_id,)).fetchone()
+                if not v_meta:
+                    raise ValueError(f"Không tìm thấy sản phẩm (variant_id={v_id}).")
+
+                has_size = int(v_meta["has_size"])
+                track_inv = int(v_meta["track_inventory"])
+                p_code = v_meta["code"]
+
+                if has_size == 1:
+                    if size not in SUPPORTED_SIZES:
+                        raise ValueError(f"Size {size} của mẫu {p_code} không hợp lệ.")
+                else:
+                    size = 0
+
+                # Bước 2: Áp dụng tồn kho mới (chỉ cho mặt hàng có quản lý tồn kho)
+                if track_inv == 1:
+                    if tx_type == "OUTBOUND":
+                        avail = get_inv(v_id, new_source_wh)
+                        if qty > avail:
+                            raise ValueError(f"Kho xuất hiện chỉ còn {avail} đôi {p_code} size {size}, không đủ xuất {qty} đôi.")
+                        add_inv(v_id, new_source_wh, -qty)
+                    elif tx_type == "INBOUND":
+                        add_inv(v_id, new_target_wh, qty)
+                    elif tx_type == "TRANSFER":
+                        avail = get_inv(v_id, new_source_wh)
+                        if qty > avail:
+                            raise ValueError(f"Kho gửi hiện chỉ còn {avail} đôi {p_code} size {size}, không đủ chuyển {qty} đôi.")
+                        add_inv(v_id, new_source_wh, -qty)
+                        add_inv(v_id, new_target_wh, qty)
+
+                total_qty += qty
+                if tx_type != "TRANSFER":
+                    total_amt += qty * price
+
+                if has_items_update:
+                    cursor.execute("""
+                        INSERT INTO transaction_items (transaction_id, variant_id, size, quantity, unit_price)
+                        VALUES (?, ?, ?, ?, ?);
+                    """, (tx_id, v_id, size, qty, price))
+
+            cursor.execute("""
+                UPDATE transactions
+                SET partner_name = ?, customer_phone = ?, customer_address = ?, platform = ?,
+                    source_warehouse_id = ?, target_warehouse_id = ?, notes = ?, created_at = ?,
+                    total_quantity = ?, total_amount = ?
+                WHERE id = ?;
+            """, (
+                new_partner, new_phone, new_address, new_platform,
+                new_source_wh, new_target_wh, new_notes, new_created_at,
+                total_qty, total_amt, tx_id
+            ))
+        else:
+            # Nếu chỉ sửa thông tin chung (hoặc phiếu AUDIT / CANCELLED)
+            if has_items_update and is_cancelled:
+                # Cho phép sửa metadata nhưng giữ nguyên tồn kho đã hoàn
+                cursor.execute("DELETE FROM transaction_items WHERE transaction_id = ?;", (tx_id,))
+                total_qty = 0
+                total_amt = 0.0
+                for it in new_items:
+                    v_id = int(it["variant_id"])
+                    qty = int(it["quantity"])
+                    size = int(it.get("size", 0))
+                    price = 0.0 if tx_type == "TRANSFER" else float(it.get("unit_price", 0))
+                    total_qty += qty
+                    total_amt += qty * price
+                    cursor.execute("""
+                        INSERT INTO transaction_items (transaction_id, variant_id, size, quantity, unit_price)
+                        VALUES (?, ?, ?, ?, ?);
+                    """, (tx_id, v_id, size, qty, price))
+                cursor.execute("""
+                    UPDATE transactions
+                    SET partner_name = ?, customer_phone = ?, customer_address = ?, platform = ?,
+                        notes = ?, created_at = ?, total_quantity = ?, total_amount = ?
+                    WHERE id = ?;
+                """, (
+                    new_partner, new_phone, new_address, new_platform,
+                    new_notes, new_created_at, total_qty, total_amt, tx_id
+                ))
+            else:
+                cursor.execute("""
+                    UPDATE transactions
+                    SET partner_name = ?, customer_phone = ?, customer_address = ?, platform = ?,
+                        notes = ?, created_at = ?
+                    WHERE id = ?;
+                """, (
+                    new_partner, new_phone, new_address, new_platform,
+                    new_notes, new_created_at, tx_id
+                ))
+
+        conn.commit()
+        return {
+            "success": True,
+            "transaction_id": tx_id,
+            "code": tx_dict["code"],
+            "message": f"Đã cập nhật phiếu {tx_dict['code']} thành công!"
+        }
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 def find_customer_order(search_term: str, product_code: Optional[str] = None, size: Optional[int] = None) -> Optional[Dict[str, Any]]:
     """

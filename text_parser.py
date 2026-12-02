@@ -65,10 +65,15 @@ def normalize_vietnamese(text: str) -> str:
 
 
 def get_all_products():
-    """Lấy danh sách tất cả sản phẩm từ DB kèm giá bán và tên."""
+    """Lấy danh sách tất cả sản phẩm từ DB kèm giá bán, tên và thuộc tính size/tồn kho."""
     conn = get_db()
     try:
-        rows = conn.execute("SELECT id, code, name, category, color, material, retail_price, cost_price FROM products").fetchall()
+        rows = conn.execute("""
+            SELECT id, code, name, category, color, material, retail_price, cost_price,
+                   COALESCE(has_size, 1) as has_size,
+                   COALESCE(track_inventory, 1) as track_inventory
+            FROM products
+        """).fetchall()
         return [dict(r) for r in rows]
     finally:
         conn.close()
@@ -166,7 +171,40 @@ def extract_product_and_items(text: str, all_products: List[Dict[str, Any]]) -> 
                 remaining = re.sub(r'\b' + re.escape(p['code']) + r'\b', " ", remaining, flags=re.I, count=1)
                 break
 
+    # 1B. Hỗ trợ alias không dấu / tên gọi phổ biến cho phụ kiện (VD: day lung, thắt lưng, that lung)
+    if not matched_prod:
+        m_dl = re.search(r'\b(dây\s*lưng|day\s*lung|thắt\s*lưng|that\s*lung)\b', remaining, re.I)
+        if m_dl:
+            dl_prod = next((p for p in all_products if p['code'].lower() == 'dây lưng'), None)
+            if dl_prod:
+                matched_prod = dl_prod
+                remaining = remaining[:m_dl.start()] + " " + remaining[m_dl.end():]
+
     items: List[Dict[str, int]] = []
+
+    # Nếu sản phẩm KHÔNG CÓ SIZE (has_size == 0, VD: Dây Lưng): chỉ lấy số lượng, size = 0
+    if matched_prod and int(matched_prod.get("has_size", 1)) == 0:
+        qty = 1
+        m_q = re.search(r'\b([1-9]\d?)\s*(?:chiếc|chiec|cái|cai|sợi|soi|dây|day|đôi|doi|c)\b', remaining, re.I)
+        if m_q:
+            qty = int(m_q.group(1))
+            remaining = remaining[:m_q.start()] + " " + remaining[m_q.end():]
+        else:
+            # Số lượng đứng ngay trước vị trí mã (VD: "2 dây lưng", "sl 2")
+            m_q2 = re.search(r'(?:sl|số\s*lượng|x)\s*[:\-]?\s*([1-9]\d?)\b', remaining, re.I)
+            if m_q2:
+                qty = int(m_q2.group(1))
+                remaining = remaining[:m_q2.start()] + " " + remaining[m_q2.end():]
+            else:
+                m_q3 = re.search(r'(?<!\d)\b([1-9])\b(?![/0-9\-])', remaining)
+                if m_q3:
+                    # Chỉ nhận số đơn 1-9 nếu đứng độc lập và không phải số nhà / quận / phường
+                    prefix = remaining[max(0, m_q3.start()-12):m_q3.start()].lower()
+                    if not re.search(r'(?:^|\s)(?:số|so|ngõ|ngo|ngách|tổ|to|quận|q\.?|phường|p\.?|lô|tầng|nhà)\s*$', prefix):
+                        qty = int(m_q3.group(1))
+                        remaining = remaining[:m_q3.start()] + " " + remaining[m_q3.end():]
+        items.append({"size": 0, "quantity": qty})
+        return matched_prod, items, remaining
 
     # 2. Mẫu 1: [size] <size> <số> (đôi/cặp/chiếc/c)
     # VD: '38 5 đôi', 'size 38 5 đôi', '40 3 đôi', '43 2 đôi', '38: 5 đôi', '38 x 5 đôi'
@@ -1005,6 +1043,8 @@ def parse_natural_language(text: str) -> Dict[str, Any]:
     total_qty = 0
     total_amt = 0
     all_available = True
+    prod_has_size = int(matched_prod.get("has_size", 1)) if matched_prod else 1
+    prod_track_inv = int(matched_prod.get("track_inventory", 1)) if matched_prod else 1
 
     if matched_prod and parsed_items:
         for it in parsed_items:
@@ -1015,15 +1055,19 @@ def parse_natural_language(text: str) -> Dict[str, Any]:
             if v_info:
                 stk_wh1 = v_info['stock_wh1']
                 stk_wh2 = v_info['stock_wh2']
-                if tx_type in ["OUTBOUND", "TRANSFER"]:
+                if prod_track_inv == 0:
+                    avail = 9999
+                    is_ok = True
+                elif tx_type in ["OUTBOUND", "TRANSFER"]:
                     # Nếu chưa chỉ định kho cụ thể và kho 2 không đủ nhưng kho 1 đủ
                     if not is_explicit_wh and source_wh == 2 and stk_wh2 < qty and stk_wh1 >= qty:
                         source_wh = 1
                     avail = stk_wh1 if source_wh == 1 else stk_wh2
+                    is_ok = (avail >= qty)
                 else:
                     avail = stk_wh1 if target_wh == 1 else stk_wh2
+                    is_ok = True
 
-                is_ok = (tx_type not in ["OUTBOUND", "TRANSFER"]) or (avail >= qty)
                 if not is_ok:
                     all_available = False
 
@@ -1119,6 +1163,8 @@ def parse_natural_language(text: str) -> Dict[str, Any]:
         "product_id": matched_prod['id'] if matched_prod else None,
         "product_code": matched_prod['code'] if matched_prod else None,
         "product_name": matched_prod['name'] if matched_prod else None,
+        "has_size": prod_has_size,
+        "track_inventory": prod_track_inv,
         "items": items_info,
         "size": primary_size,
         "quantity": total_qty if total_qty > 0 else 1,
@@ -1253,7 +1299,7 @@ def parse_and_create_transaction(text: str) -> Dict[str, Any]:
                 "parsed": parsed
             }
 
-        if parsed["type"] in ["OUTBOUND", "TRANSFER"]:
+        if parsed.get("track_inventory", 1) == 1 and parsed["type"] in ["OUTBOUND", "TRANSFER"]:
             if it["available_stock"] < it["quantity"]:
                 wh_name = parsed["source_warehouse_name"] or parsed["warehouse_name"]
                 return {

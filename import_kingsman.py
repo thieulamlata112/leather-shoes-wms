@@ -92,6 +92,10 @@ def run_import():
 
     wb_val = openpyxl.load_workbook(EXCEL_PATH, data_only=True)
     
+    # Đảm bảo schema mới nhất (has_size, track_inventory, customer_phone...)
+    import database
+    database.init_db()
+
     # Kết nối SQLite
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
@@ -213,6 +217,25 @@ def run_import():
     print(f"   + Kho 2 (Cửa Hàng / Showroom): {total_wh2_pairs} đôi")
     print(f"   + Tổng tồn toàn hệ thống:      {total_wh1_pairs + total_wh2_pairs} đôi")
 
+    # 3B. Tạo mã phụ kiện Dây Lưng (không size, tạm chưa theo dõi tồn kho - dùng cho phiếu xuất & báo cáo)
+    cursor.execute("""
+    INSERT INTO products (
+        code, name, category, material, color, cost_price, retail_price,
+        min_stock_per_size, notes, has_size, track_inventory
+    )
+    VALUES (
+        'Dây Lưng', 'Dây Lưng Da Bò Kingsman', 'Phụ Kiện Da', 'Da bò nguyên tấm',
+        'Đen/Nâu', 150000, 360000, 0,
+        'Phụ kiện không có size, tạm chưa theo dõi tồn kho - dùng ghi nhận phiếu xuất & báo cáo',
+        0, 0
+    );
+    """)
+    dl_prod_id = cursor.lastrowid
+    product_id_map['Dây Lưng'] = dl_prod_id
+    cursor.execute("INSERT INTO product_variants (product_id, size, barcode) VALUES (?, 0, 'DAY-LUNG-FS');", (dl_prod_id,))
+    dl_var_id = cursor.lastrowid
+    variant_id_map[('Dây Lưng', 0)] = dl_var_id
+
     # 4. Nạp lịch sử nhập hàng (sheet 'Nhập')
     if 'Nhập' in wb_val.sheetnames:
         sh_n = wb_val['Nhập']
@@ -269,10 +292,11 @@ def run_import():
             platform = sh_x.cell(row=r, column=12).value or "Cửa hàng"
 
             if not code or not qty_val: continue
+            is_day_lung = code.lower() in ("dây lưng", "day lung")
             try:
-                sz = int(float(sz_val)) if sz_val else 40
+                sz = 0 if is_day_lung else (int(float(sz_val)) if sz_val else 40)
                 qty = int(float(qty_val))
-                price = (float(price_val) * 1000 if float(price_val) < 10000 else float(price_val)) if price_val else 650000
+                price = (float(price_val) * 1000 if float(price_val) < 10000 else float(price_val)) if price_val else (360000 if is_day_lung else 650000)
             except:
                 continue
 
@@ -299,7 +323,7 @@ def run_import():
             """, (tx_code, src_wh, str(cust_name).strip(), phone_clean, addr_clean, plat_clean, qty, qty * price, note_full, date_str))
             tx_id = cursor.lastrowid
 
-            v_id = variant_id_map.get((code, sz))
+            v_id = variant_id_map.get(('Dây Lưng', 0)) if is_day_lung else variant_id_map.get((code, sz))
             if v_id:
                 cursor.execute("""
                 INSERT INTO transaction_items (transaction_id, variant_id, size, quantity, unit_price)

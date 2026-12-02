@@ -58,8 +58,22 @@ class CreateTransactionRequest(BaseModel):
     source_warehouse_id: Optional[int] = None
     target_warehouse_id: Optional[int] = None
     partner_name: Optional[str] = ""
+    customer_phone: Optional[str] = None
+    customer_address: Optional[str] = None
+    platform: Optional[str] = "Khác"
     notes: Optional[str] = ""
     items: List[TransactionItemInput]
+
+class UpdateTransactionRequest(BaseModel):
+    partner_name: Optional[str] = None
+    customer_phone: Optional[str] = None
+    customer_address: Optional[str] = None
+    platform: Optional[str] = None
+    source_warehouse_id: Optional[int] = None
+    target_warehouse_id: Optional[int] = None
+    notes: Optional[str] = None
+    created_at: Optional[str] = None
+    items: Optional[List[TransactionItemInput]] = None
 
 # --- Helper: Lấy địa chỉ IP mạng nội bộ ---
 def get_local_ip():
@@ -184,6 +198,17 @@ def cancel_transaction(transaction_id: int):
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Lỗi khi hủy phiếu: {str(e)}")
+
+@app.put("/api/transactions/{transaction_id}")
+def update_transaction(transaction_id: int, payload: UpdateTransactionRequest):
+    """Chỉnh sửa thủ công phiếu giao dịch (khách hàng, mặt hàng, số lượng, giá, kho, ghi chú)."""
+    try:
+        res = database.update_transaction(transaction_id, payload.dict(exclude_unset=True))
+        return res
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Lỗi khi cập nhật phiếu: {str(e)}")
 
 @app.post("/api/import/re-sync")
 def resync_from_excel():
@@ -332,7 +357,8 @@ def export_excel():
         for it in items:
             ws.row_dimensions[current_row].height = 20
             p_code = it.get("product_code", "-")
-            size_val = it.get("size", "-")
+            raw_size = it.get("size", "-")
+            size_val = "" if (raw_size == 0 or raw_size == "0" or it.get("has_size") == 0) else raw_size
             qty_val = it.get("quantity", 1)
 
             # Quy đổi giá sang đơn vị nghìn đồng (890.000 -> 890.0) giống file KingsMan gốc
