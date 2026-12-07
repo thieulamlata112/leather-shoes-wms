@@ -199,6 +199,17 @@ def cancel_transaction(transaction_id: int):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Lỗi khi hủy phiếu: {str(e)}")
 
+@app.post("/api/transactions/{transaction_id}/restore")
+def restore_transaction(transaction_id: int):
+    """Khôi phục phiếu giao dịch đã hủy nhầm và cập nhật lại tồn kho."""
+    try:
+        res = database.restore_transaction(transaction_id)
+        return res
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Lỗi khi khôi phục phiếu: {str(e)}")
+
 @app.put("/api/transactions/{transaction_id}")
 def update_transaction(transaction_id: int, payload: UpdateTransactionRequest):
     """Chỉnh sửa thủ công phiếu giao dịch (khách hàng, mặt hàng, số lượng, giá, kho, ghi chú)."""

@@ -759,6 +759,108 @@ def cancel_transaction(tx_id: int) -> Dict[str, Any]:
     finally:
         conn.close()
 
+def restore_transaction(tx_id: int) -> Dict[str, Any]:
+    """
+    Khôi phục phiếu giao dịch đã bị hủy nhầm và tự động cập nhật lại tồn kho:
+    - OUTBOUND: Kiểm tra tồn kho và trừ lại ở source_warehouse_id
+    - INBOUND: Cộng lại vào target_warehouse_id
+    - TRANSFER: Trừ lại ở source_warehouse_id, cộng lại ở target_warehouse_id
+    - Bỏ qua các mặt hàng không quản lý tồn kho (track_inventory = 0, VD: Dây Lưng)
+    - Đổi status = 'COMPLETED'
+    """
+    conn = get_db()
+    cursor = conn.cursor()
+    try:
+        tx = cursor.execute("SELECT * FROM transactions WHERE id = ?;", (tx_id,)).fetchone()
+        if not tx:
+            raise ValueError("Không tìm thấy phiếu giao dịch cần khôi phục.")
+
+        tx_dict = dict(tx)
+        if tx_dict.get("status") != "CANCELLED":
+            raise ValueError("Phiếu giao dịch này không ở trạng thái đã hủy.")
+
+        tx_type = tx_dict["type"].upper()
+        source_wh = tx_dict.get("source_warehouse_id")
+        target_wh = tx_dict.get("target_warehouse_id")
+
+        items = cursor.execute("""
+            SELECT ti.*, p.code as product_code, COALESCE(p.track_inventory, 1) as track_inventory
+            FROM transaction_items ti
+            JOIN product_variants pv ON pv.id = ti.variant_id
+            JOIN products p ON p.id = pv.product_id
+            WHERE ti.transaction_id = ?;
+        """, (tx_id,)).fetchall()
+
+        for it in items:
+            if int(it["track_inventory"]) == 0:
+                continue
+            v_id = it["variant_id"]
+            qty = int(it["quantity"])
+            p_code = it["product_code"]
+            sz = it["size"]
+
+            if tx_type == "OUTBOUND":
+                row = cursor.execute(
+                    "SELECT quantity FROM inventory WHERE variant_id = ? AND warehouse_id = ?;",
+                    (v_id, source_wh)
+                ).fetchone()
+                avail = int(row["quantity"]) if row else 0
+                if qty > avail:
+                    raise ValueError(
+                        f"Không thể khôi phục phiếu {tx_dict['code']}: Kho xuất hiện chỉ còn {avail} đôi {p_code} size {sz}, không đủ trừ lại {qty} đôi."
+                    )
+                cursor.execute("""
+                    UPDATE inventory
+                    SET quantity = quantity - ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE variant_id = ? AND warehouse_id = ?;
+                """, (qty, v_id, source_wh))
+
+            elif tx_type == "INBOUND":
+                cursor.execute("""
+                    INSERT INTO inventory (variant_id, warehouse_id, quantity)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(variant_id, warehouse_id) DO UPDATE SET
+                        quantity = quantity + excluded.quantity,
+                        updated_at = CURRENT_TIMESTAMP;
+                """, (v_id, target_wh, qty))
+
+            elif tx_type == "TRANSFER":
+                row = cursor.execute(
+                    "SELECT quantity FROM inventory WHERE variant_id = ? AND warehouse_id = ?;",
+                    (v_id, source_wh)
+                ).fetchone()
+                avail = int(row["quantity"]) if row else 0
+                if qty > avail:
+                    raise ValueError(
+                        f"Không thể khôi phục phiếu {tx_dict['code']}: Kho gửi hiện chỉ còn {avail} đôi {p_code} size {sz}, không đủ chuyển {qty} đôi."
+                    )
+                cursor.execute("""
+                    UPDATE inventory
+                    SET quantity = quantity - ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE variant_id = ? AND warehouse_id = ?;
+                """, (qty, v_id, source_wh))
+                cursor.execute("""
+                    INSERT INTO inventory (variant_id, warehouse_id, quantity)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(variant_id, warehouse_id) DO UPDATE SET
+                        quantity = quantity + excluded.quantity,
+                        updated_at = CURRENT_TIMESTAMP;
+                """, (v_id, target_wh, qty))
+
+        cursor.execute("UPDATE transactions SET status = 'COMPLETED' WHERE id = ?;", (tx_id,))
+        conn.commit()
+        return {
+            "success": True,
+            "message": f"Đã khôi phục phiếu {tx_dict['code']} thành công và cập nhật lại tồn kho!",
+            "transaction_id": tx_id,
+            "code": tx_dict["code"]
+        }
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
 def get_dashboard_stats():
     conn = get_db()
     

@@ -3365,7 +3365,9 @@
           </button>
         `;
         const cancelBtn = isCancelled
-          ? `<span class="text-[10px] text-slate-400 italic">Đã hoàn kho</span>`
+          ? `<button onclick="restoreTransactionAction(${tx.id}, '${tx.code}')" title="Khôi phục phiếu đã hủy nhầm & cập nhật lại tồn kho" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-[11px] border border-emerald-300 transition-all inline-flex items-center gap-1 shadow-2xs">
+               <i data-lucide="rotate-ccw" class="w-3 h-3"></i><span>Khôi phục</span>
+             </button>`
           : `<button onclick="cancelTransactionAction(${tx.id}, '${tx.code}')" title="Hủy phiếu & hoàn tồn kho" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] border border-rose-200 transition-all inline-flex items-center gap-1">
                <i data-lucide="x-circle" class="w-3 h-3"></i><span>Hủy</span>
              </button>`;
@@ -3471,6 +3473,29 @@
         }
       } catch (err) {
         showToast("Lỗi kết nối khi hủy giao dịch", "error");
+      }
+    }
+
+    async function restoreTransactionAction(txId, txCode) {
+      if (!confirm(`XÁC NHẬN KHÔI PHỤC PHIẾU GIAO DỊCH: ${txCode}?\n\n✓ Phiếu sẽ được chuyển lại trạng thái 'Thành Công' và tính lại vào doanh thu.\n✓ Tồn kho của các mẫu giày trong phiếu sẽ tự động trừ lại tương ứng.\n\nBạn có chắc chắn muốn khôi phục phiếu này không?`)) {
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/transactions/${txId}/restore`, {
+          method: "POST"
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          showToast(data.message || `Đã khôi phục phiếu ${txCode} thành công!`, "success");
+          await loadTransactionHistory();
+          await loadProducts();
+          refreshDashboard();
+        } else {
+          showToast(data.detail || data.error || "Không thể khôi phục giao dịch", "error");
+        }
+      } catch (err) {
+        showToast("Lỗi kết nối khi khôi phục giao dịch", "error");
       }
     }
 
