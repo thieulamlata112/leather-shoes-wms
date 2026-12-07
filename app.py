@@ -230,6 +230,14 @@ def resync_from_excel():
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Lỗi khi đồng bộ: {str(e)}")
 
+@app.get("/api/backup/db")
+def backup_database_file():
+    """Tải trực tiếp file warehouse.db hiện tại trên server để sao lưu an toàn."""
+    if not os.path.exists(database.DB_FILE):
+        raise HTTPException(status_code=404, detail="Không tìm thấy file cơ sở dữ liệu.")
+    filename = f"warehouse_backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"
+    return FileResponse(database.DB_FILE, media_type="application/octet-stream", filename=filename)
+
 # --- Xuất Phiếu Xuất Hàng Excel (Sheet Xuất chuẩn KingsMan) ---
 @app.get("/api/export/excel")
 def export_excel():

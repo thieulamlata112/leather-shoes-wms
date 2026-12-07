@@ -202,21 +202,32 @@ def extract_product_and_items(text: str, all_products: List[Dict[str, Any]]) -> 
     # Sắp xếp mã sản phẩm theo độ dài giảm dần
     sorted_prods = sorted(all_products, key=lambda p: len(p['code']), reverse=True)
 
-    # 1. Tìm mã sản phẩm
+    # 1. Tìm mã sản phẩm (hỗ trợ cả viết liền size như CT-BT47, CT-BT-47, MTD47)
+    prod_pos = None
     for p in sorted_prods:
         code_esc = re.escape(p['code'])
-        pattern = rf'(?:\b|đôi\s+|giày\s+|mã\s+)({code_esc})(?:\b|\s+|$)'
+        pattern = rf'(?:\b|đôi\s+|giày\s+|mã\s+)({code_esc})(?=\b|\s+|$|[\-\s]?(?:3[8-9]|4[0-7])\b)'
         m = re.search(pattern, remaining, re.I)
         if m:
             matched_prod = p
-            remaining = remaining[:m.start(1)] + " " + remaining[m.end(1):]
+            prod_pos = m.start(1)
+            # Nếu ngay sau mã là dấu '-' nối trực tiếp với size (VD: CT-BT-47), thay dấu '-' thành khoảng trắng để tách sạch size
+            after_str = remaining[m.end(1):]
+            if re.match(r'^-(3[8-9]|4[0-7])\b', after_str):
+                after_str = " " + after_str[1:]
+            remaining = remaining[:m.start(1)] + " " + after_str
             break
 
     if not matched_prod:
         for p in sorted_prods:
-            if re.search(r'\b' + re.escape(p['code']) + r'\b', remaining, re.I):
+            m2 = re.search(r'\b' + re.escape(p['code']) + r'(?=\b|[\-\s]?(?:3[8-9]|4[0-7])\b)', remaining, re.I)
+            if m2:
                 matched_prod = p
-                remaining = re.sub(r'\b' + re.escape(p['code']) + r'\b', " ", remaining, flags=re.I, count=1)
+                prod_pos = m2.start()
+                after_str = remaining[m2.end():]
+                if re.match(r'^-(3[8-9]|4[0-7])\b', after_str):
+                    after_str = " " + after_str[1:]
+                remaining = remaining[:m2.start()] + " " + after_str
                 break
 
     # 1B. Hỗ trợ alias không dấu / tên gọi phổ biến cho phụ kiện (VD: day lung, thắt lưng, that lung)
@@ -275,8 +286,8 @@ def extract_product_and_items(text: str, all_products: List[Dict[str, Any]]) -> 
             items.insert(0, {"size": sz, "quantity": qty})
             remaining = remaining[:m.start()] + " " + remaining[m.end():]
 
-    # 4. Mẫu 3: Dạng 38x5, 40x3, 43-2, 43: 2, size 38: 5
-    p3 = r'(?:size|sz|cỡ)?\s*(3[8-9]|4[0-7])\s*[:x\-]\s*(\d+)\b'
+    # 4. Mẫu 3: Dạng 38x5, 40x3, 43-2, 43: 2, size 38: 5 (giới hạn SL 1-99, không bắt nhầm giá 680k)
+    p3 = r'(?:size|sz|cỡ)?\s*(3[8-9]|4[0-7])\s*[:x\-]\s*([1-9]\d?)\b(?!\s*(?:k|nghìn|ngàn|tr|triệu|đ|vnd)\b)'
     matches3 = list(re.finditer(p3, remaining, re.I))
     for m in reversed(matches3):
         sz = int(m.group(1))
@@ -296,7 +307,7 @@ def extract_product_and_items(text: str, all_products: List[Dict[str, Any]]) -> 
                 items.insert(0, {"size": sz, "quantity": qty})
                 remaining = remaining[:m.start()] + " " + remaining[m.end():]
 
-    # 6. Mẫu đơn truyền thống: Tìm 1 size duy nhất
+    # 6. Mẫu đơn truyền thống: Tìm 1 size duy nhất (38-47)
     if not items:
         m_sz = re.search(r'(?:size|sz|cỡ|kích\s*cỡ)\s*[:\-\s]?\s*(3[8-9]|4[0-7])\b', remaining, re.I)
         if m_sz:
@@ -306,7 +317,11 @@ def extract_product_and_items(text: str, all_products: List[Dict[str, Any]]) -> 
         else:
             candidates = list(re.finditer(r'(?<![/0-9\-])\b(3[8-9]|4[0-7])\b(?![/0-9\-])', remaining))
             if candidates:
-                cand = candidates[-1]
+                # Ưu tiên số size đứng gần mã giày nhất (tránh lấy nhầm số trong tên như 'Châu 41' hay số nhà)
+                if prod_pos is not None:
+                    cand = min(candidates, key=lambda c: abs(c.start() - prod_pos))
+                else:
+                    cand = candidates[-1]
                 sz = int(cand.group(1))
                 remaining = remaining[:cand.start()] + " " + remaining[cand.end():]
                 items.append({"size": sz, "quantity": 1})

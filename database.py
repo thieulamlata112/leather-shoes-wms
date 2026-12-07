@@ -232,7 +232,7 @@ def seed_initial_data(conn):
             }
         ]
 
-        sizes = [38, 39, 40, 41, 42, 43, 44]
+        sizes = SUPPORTED_SIZES
         
         # Tồn kho mẫu phân bổ giữa Kho 1 và Kho 2:
         initial_stock_distribution = {

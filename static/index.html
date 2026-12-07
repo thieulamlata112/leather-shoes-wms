@@ -1565,8 +1565,8 @@
       let text = rawQuery.trim();
       let targetSize = null;
 
-      // Tìm size từ 38 đến 47
-      const m = text.match(/(?:size|sz|cỡ)?\s*\b(3[8-9]|4[0-7])\b/i);
+      // Tìm size từ 38 đến 47 (hỗ trợ cả viết liền như CT-BT47, MTD47)
+      const m = text.match(/(?:size|sz|cỡ)?\s*(?<![0-9])(3[8-9]|4[0-7])(?![0-9])/i);
       if (m) {
         targetSize = parseInt(m[1]);
         text = (text.substring(0, m.index) + " " + text.substring(m.index + m[0].length)).trim();
@@ -2763,12 +2763,16 @@
       const prod = allProducts.find(p => p.id == prodId);
       if (!prod) return;
 
-      [38, 39, 40, 41, 42, 43, 44].forEach(sz => {
+      SUPPORTED_SIZES.forEach(sz => {
         const variant = prod.variants.find(v => v.size === sz);
         const curStock = variant ? (sourceWh === 1 ? variant.stock_wh1 : variant.stock_wh2) : 0;
-        document.getElementById(`transfer-cur-${sz}`).textContent = `Tồn: ${curStock}`;
-        document.getElementById(`transfer-qty-${sz}`).value = 0;
-        document.getElementById(`transfer-qty-${sz}`).max = curStock;
+        const curEl = document.getElementById(`transfer-cur-${sz}`);
+        const qtyEl = document.getElementById(`transfer-qty-${sz}`);
+        if (curEl) curEl.textContent = `Tồn: ${curStock}`;
+        if (qtyEl) {
+          qtyEl.value = 0;
+          qtyEl.max = curStock;
+        }
       });
 
       calcTransferTotal();
@@ -2782,8 +2786,8 @@
       let totalQty = 0;
       let hasExceed = false;
 
-      [38, 39, 40, 41, 42, 43, 44].forEach(sz => {
-        const qty = parseInt(document.getElementById(`transfer-qty-${sz}`).value) || 0;
+      SUPPORTED_SIZES.forEach(sz => {
+        const qty = parseInt(document.getElementById(`transfer-qty-${sz}`)?.value) || 0;
         const variant = prod ? prod.variants.find(v => v.size === sz) : null;
         const curStock = variant ? (sourceWh === 1 ? variant.stock_wh1 : variant.stock_wh2) : 0;
         if (qty > curStock) hasExceed = true;
@@ -2811,8 +2815,8 @@
       const items = [];
       let hasError = false;
 
-      [38, 39, 40, 41, 42, 43, 44].forEach(sz => {
-        const qty = parseInt(document.getElementById(`transfer-qty-${sz}`).value) || 0;
+      SUPPORTED_SIZES.forEach(sz => {
+        const qty = parseInt(document.getElementById(`transfer-qty-${sz}`)?.value) || 0;
         if (qty > 0) {
           const variant = prod.variants.find(v => v.size === sz);
           const curStock = variant ? (sourceWh === 1 ? variant.stock_wh1 : variant.stock_wh2) : 0;
@@ -2883,13 +2887,18 @@
       const prod = allProducts.find(p => p.id == prodId);
       if (!prod) return;
 
-      [38, 39, 40, 41, 42, 43, 44].forEach(sz => {
+      SUPPORTED_SIZES.forEach(sz => {
         const variant = prod.variants.find(v => v.size === sz);
         const sysQty = variant ? (targetWh === 1 ? variant.stock_wh1 : variant.stock_wh2) : 0;
-        document.getElementById(`audit-sys-${sz}`).textContent = sysQty;
-        document.getElementById(`audit-act-${sz}`).value = sysQty;
-        document.getElementById(`audit-diff-${sz}`).textContent = "0";
-        document.getElementById(`audit-diff-${sz}`).className = "font-bold text-slate-500";
+        const sysEl = document.getElementById(`audit-sys-${sz}`);
+        const actEl = document.getElementById(`audit-act-${sz}`);
+        const diffEl = document.getElementById(`audit-diff-${sz}`);
+        if (sysEl) sysEl.textContent = sysQty;
+        if (actEl) actEl.value = sysQty;
+        if (diffEl) {
+          diffEl.textContent = "0";
+          diffEl.className = "font-bold text-slate-500";
+        }
       });
 
       calcAuditDiff();
@@ -2897,13 +2906,16 @@
 
     function calcAuditDiff() {
       let totalDiff = 0;
-      [38, 39, 40, 41, 42, 43, 44].forEach(sz => {
-        const sysQty = parseInt(document.getElementById(`audit-sys-${sz}`).textContent) || 0;
-        const actQty = parseInt(document.getElementById(`audit-act-${sz}`).value) || 0;
+      SUPPORTED_SIZES.forEach(sz => {
+        const sysEl = document.getElementById(`audit-sys-${sz}`);
+        const actEl = document.getElementById(`audit-act-${sz}`);
+        const diffEl = document.getElementById(`audit-diff-${sz}`);
+        if (!sysEl || !actEl || !diffEl) return;
+        const sysQty = parseInt(sysEl.textContent) || 0;
+        const actQty = parseInt(actEl.value) || 0;
         const diff = actQty - sysQty;
         totalDiff += Math.abs(diff);
 
-        const diffEl = document.getElementById(`audit-diff-${sz}`);
         if (diff > 0) {
           diffEl.textContent = `+${diff} (Thừa)`;
           diffEl.className = "font-bold text-emerald-600";
@@ -2936,9 +2948,12 @@
       if (!prod) return;
 
       const items = [];
-      [38, 39, 40, 41, 42, 43, 44].forEach(sz => {
-        const sysQty = parseInt(document.getElementById(`audit-sys-${sz}`).textContent) || 0;
-        const actQty = parseInt(document.getElementById(`audit-act-${sz}`).value) || 0;
+      SUPPORTED_SIZES.forEach(sz => {
+        const sysEl = document.getElementById(`audit-sys-${sz}`);
+        const actEl = document.getElementById(`audit-act-${sz}`);
+        if (!sysEl || !actEl) return;
+        const sysQty = parseInt(sysEl.textContent) || 0;
+        const actQty = parseInt(actEl.value) || 0;
         const variant = prod.variants.find(v => v.size === sz);
         if (variant) {
           items.push({
@@ -3780,9 +3795,9 @@
 
       const k1 = {};
       const k2 = {};
-      [38, 39, 40, 41, 42, 43, 44].forEach(sz => {
-        k1[sz] = parseInt(document.getElementById(`np-k1-${sz}`).value) || 0;
-        k2[sz] = parseInt(document.getElementById(`np-k2-${sz}`).value) || 0;
+      SUPPORTED_SIZES.forEach(sz => {
+        k1[sz] = parseInt(document.getElementById(`np-k1-${sz}`)?.value) || 0;
+        k2[sz] = parseInt(document.getElementById(`np-k2-${sz}`)?.value) || 0;
       });
 
       try {
@@ -3794,7 +3809,7 @@
             cost_price, retail_price,
             min_stock_per_size: min_stock,
             notes,
-            sizes: [38, 39, 40, 41, 42, 43, 44],
+            sizes: SUPPORTED_SIZES,
             initial_stock_wh1: k1,
             initial_stock_wh2: k2
           })
