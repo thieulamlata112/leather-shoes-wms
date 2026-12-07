@@ -910,76 +910,107 @@
     </section>
 
     <!-- ================= TAB 8: TRANSACTION HISTORY ================= -->
-    <section id="view-history" class="hidden space-y-5">
+    <section id="view-history" class="hidden space-y-4">
       <!-- Toolbar với tìm kiếm & lọc đa năng -->
-      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex flex-col lg:flex-row items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-2.5 w-full lg:w-auto flex-1">
-          <div class="flex items-center space-x-2 mr-1">
-            <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
-              <i data-lucide="history" class="w-4 h-4"></i>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 space-y-3">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div class="flex flex-wrap items-center gap-2 flex-1">
+            <div class="flex items-center space-x-2 mr-1">
+              <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+                <i data-lucide="history" class="w-4 h-4"></i>
+              </div>
+              <h3 class="font-bold text-slate-900 text-sm sm:text-base whitespace-nowrap">Sổ Giao Dịch</h3>
             </div>
-            <h3 class="font-bold text-slate-900 text-sm sm:text-base whitespace-nowrap">Sổ Giao Dịch</h3>
+
+            <!-- Ô tìm kiếm nhanh mã phiếu, khách hàng, sđt -->
+            <div class="relative flex-1 min-w-[200px] max-w-sm">
+              <i data-lucide="search" class="w-4 h-4 absolute left-3 top-2 text-slate-400"></i>
+              <input id="history-search-input" oninput="filterTransactionHistory()" type="text" placeholder="Tìm mã phiếu, khách, SĐT, mã giày, địa chỉ..." class="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+            </div>
+
+            <!-- Bộ lọc loại phiếu -->
+            <select id="history-type-filter" onchange="loadTransactionHistory()" class="py-1.5 px-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none">
+              <option value="">Tất cả loại phiếu</option>
+              <option value="OUTBOUND">Xuất Bán</option>
+              <option value="INBOUND">Nhập Hàng</option>
+              <option value="TRANSFER">Chuyển Kho</option>
+              <option value="AUDIT">Kiểm Kê</option>
+            </select>
+
+            <!-- Bộ lọc kho -->
+            <select id="history-wh-filter" onchange="filterTransactionHistory()" class="py-1.5 px-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none">
+              <option value="">Tất cả kho</option>
+              <option value="2">Kho 2 - Cửa Hàng</option>
+              <option value="1">Kho 1 - Ở Nhà</option>
+            </select>
+
+            <!-- Bộ lọc trạng thái -->
+            <select id="history-status-filter" onchange="filterTransactionHistory()" class="py-1.5 px-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none">
+              <option value="">Tất cả trạng thái</option>
+              <option value="SUCCESS">Thành công</option>
+              <option value="CANCELLED">Đã hủy</option>
+            </select>
           </div>
 
-          <!-- Ô tìm kiếm nhanh mã phiếu, khách hàng, sđt -->
-          <div class="relative flex-1 min-w-[220px] max-w-sm">
-            <i data-lucide="search" class="w-4 h-4 absolute left-3 top-2.5 text-slate-400"></i>
-            <input id="history-search-input" oninput="filterTransactionHistory()" type="text" placeholder="Tìm theo mã phiếu, khách, SĐT, mã giày..." class="w-full pl-9 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+          <div class="flex items-center space-x-2 justify-end shrink-0">
+            <button onclick="loadTransactionHistory()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl flex items-center space-x-1.5 transition-all" title="Tải lại dữ liệu">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              <span class="hidden sm:inline">Làm Mới</span>
+            </button>
+            <button onclick="downloadExcelReport()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl flex items-center space-x-1.5 shadow-sm transition-all">
+              <i data-lucide="download" class="w-4 h-4"></i>
+              <span>Xuất Excel (Sheet Xuất)</span>
+            </button>
           </div>
-
-          <!-- Bộ lọc loại phiếu -->
-          <select id="history-type-filter" onchange="loadTransactionHistory()" class="py-1.5 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none">
-            <option value="">Tất cả loại giao dịch</option>
-            <option value="OUTBOUND">Phiếu Xuất (Bán Hàng)</option>
-            <option value="INBOUND">Phiếu Nhập (Nhập Hàng)</option>
-            <option value="TRANSFER">Phiếu Chuyển Kho</option>
-            <option value="AUDIT">Phiếu Kiểm Kê</option>
-          </select>
-
-          <!-- Bộ lọc trạng thái -->
-          <select id="history-status-filter" onchange="filterTransactionHistory()" class="py-1.5 px-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-amber-500 focus:outline-none">
-            <option value="">Tất cả trạng thái</option>
-            <option value="SUCCESS">Thành công</option>
-            <option value="CANCELLED">Đã hủy đơn</option>
-          </select>
         </div>
 
-        <div class="flex items-center space-x-2 w-full lg:w-auto justify-end">
-          <button onclick="loadTransactionHistory()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl flex items-center space-x-1.5 transition-all" title="Tải lại dữ liệu">
-            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
-            <span class="hidden sm:inline">Làm Mới</span>
-          </button>
-          <button onclick="downloadExcelReport()" class="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl flex items-center space-x-1.5 shadow-sm transition-all">
-            <i data-lucide="download" class="w-4 h-4"></i>
-            <span>Xuất Phiếu Xuất (Sheet Xuất)</span>
-          </button>
+        <!-- Thanh thống kê nhanh theo bộ lọc -->
+        <div id="history-summary-bar" class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100 text-xs">
+          <div class="flex flex-wrap items-center gap-3 text-slate-600">
+            <span>Hiển thị: <strong id="history-stat-count" class="text-slate-900">0</strong> phiếu</span>
+            <span class="text-slate-300">|</span>
+            <span>Tổng SL: <strong id="history-stat-qty" class="text-indigo-700">0</strong> sp</span>
+            <span class="text-slate-300">|</span>
+            <span>Tổng tiền (không gồm hủy): <strong id="history-stat-amount" class="text-emerald-700">0 ₫</strong></span>
+          </div>
+          <div class="text-[11px] text-slate-400">Hiển thị gọn vừa khung màn hình — không cần kéo ngang</div>
         </div>
       </div>
 
-      <!-- Bảng lịch sử kẻ ô hàng lối rõ ràng -->
-      <div class="bg-white rounded-2xl shadow-sm border-2 border-slate-300 overflow-hidden">
-        <div class="overflow-x-auto">
-          <table class="w-full text-left border-collapse border border-slate-300 text-xs">
-            <thead>
-              <tr class="bg-slate-900 text-white font-bold text-[11px] uppercase tracking-wider">
-                <th class="py-3 px-2 text-center border-b-2 border-r border-slate-700 w-12 bg-slate-950">STT</th>
-                <th class="py-3 px-3.5 border-b-2 border-r border-slate-700 min-w-[145px]">Mã Phiếu</th>
-                <th class="py-3 px-2.5 border-b-2 border-r border-slate-700 text-center min-w-[95px]">Loại Phiếu</th>
-                <th class="py-3 px-2.5 border-b-2 border-r border-slate-700 text-center min-w-[100px]">Trạng Thái</th>
-                <th class="py-3 px-2.5 border-b-2 border-r border-slate-700 text-center min-w-[85px]">Nền Tảng</th>
-                <th class="py-3 px-3 border-b-2 border-r border-slate-700 min-w-[125px]">Thời Gian</th>
-                <th class="py-3 px-3 border-b-2 border-r border-slate-700 min-w-[140px]">Kho Hàng</th>
-                <th class="py-3 px-3.5 border-b-2 border-r border-slate-700 min-w-[185px]">Khách Hàng / Đối Tác</th>
-                <th class="py-3 px-2.5 border-b-2 border-r border-slate-700 text-center min-w-[80px]">Số Lượng</th>
-                <th class="py-3 px-3 border-b-2 border-r border-slate-700 text-right min-w-[110px]">Tổng Tiền</th>
-                <th class="py-3 px-3.5 border-b-2 border-r border-slate-700 min-w-[210px]">Chi Tiết Mặt Hàng</th>
-                <th class="py-3 px-3 border-b-2 border-slate-700 text-center min-w-[95px]">Thao Tác</th>
-              </tr>
-            </thead>
-            <tbody id="history-table-body" class="divide-y divide-slate-200">
-              <!-- Render by JavaScript -->
-            </tbody>
-          </table>
+      <!-- Desktop: Bảng gọn 6 cột vừa khít 100% chiều ngang màn hình (KHÔNG kéo ngang) -->
+      <div class="hidden md:block bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <table class="w-full table-fixed text-left border-collapse text-xs">
+          <thead>
+            <tr class="bg-slate-900 text-white font-bold text-[11px] uppercase tracking-wider">
+              <th class="py-3 px-2 text-center w-[4%] border-r border-slate-800">#</th>
+              <th class="py-3 px-3 w-[20%] border-r border-slate-800">Phiếu &amp; Kho</th>
+              <th class="py-3 px-3 w-[25%] border-r border-slate-800">Khách Hàng / Đối Tác</th>
+              <th class="py-3 px-3 w-[27%] border-r border-slate-800">Mặt Hàng &amp; Ghi Chú</th>
+              <th class="py-3 px-3 text-right w-[13%] border-r border-slate-800">SL &amp; Tổng Tiền</th>
+              <th class="py-3 px-2 text-center w-[11%]">Thao Tác</th>
+            </tr>
+          </thead>
+          <tbody id="history-table-body" class="divide-y divide-slate-200">
+            <!-- Render by JavaScript -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Mobile: Danh sách dạng thẻ Card trực quan -->
+      <div id="history-mobile-cards" class="md:hidden space-y-3">
+        <!-- Render by JavaScript -->
+      </div>
+
+      <!-- Phân trang / Xem thêm -->
+      <div id="history-pagination" class="hidden flex items-center justify-between bg-white rounded-xl px-4 py-2.5 border border-slate-200 text-xs text-slate-600">
+        <span id="history-page-info">Đang hiển thị ...</span>
+        <div class="flex items-center gap-2">
+          <button type="button" id="history-load-more-btn" onclick="loadMoreHistoryRows()" class="px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition-all">
+            Xem thêm 50 phiếu
+          </button>
+          <button type="button" id="history-show-all-btn" onclick="showAllHistoryRows()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-all">
+            Hiện tất cả
+          </button>
         </div>
       </div>
     </section>
@@ -3093,27 +3124,66 @@
 
     // --- 9. LỊCH SỬ GIAO DỊCH & HỦY ĐƠN ---
     let cachedTransactionList = [];
+    let filteredTransactionList = [];
+    let historyDisplayLimit = 50;
+
+    function formatShortTxDate(dtStr) {
+      if (!dtStr) return "-";
+      const clean = String(dtStr).trim();
+      const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})(?:[\sT](\d{2}):(\d{2}))?/);
+      if (m) {
+        const [, y, mo, d, hh, mm] = m;
+        if (hh && mm && !(hh === "00" && mm === "00")) {
+          return `${d}/${mo}/${y} ${hh}:${mm}`;
+        }
+        return `${d}/${mo}/${y}`;
+      }
+      return clean;
+    }
+
+    function getCleanDisplayNote(tx) {
+      const raw = (tx.notes || "").trim();
+      if (!raw) return "";
+      // Bỏ phần notes tự sinh dạng "Page | 0966561234 | Địa chỉ" hoặc "Khách/Đơn vị: ... | SĐT: ... | Đ/c: ..." vì đã hiển thị rõ ở cột Khách Hàng
+      if (tx.type === "OUTBOUND") {
+        if (/^[^|]+\|\s*[^|]+\|\s*[^|]+$/.test(raw) && !raw.includes("[Đổi hàng")) {
+          return "";
+        }
+        if (raw.startsWith("Khách/Đơn vị:") && !raw.includes("[Đổi hàng")) {
+          return "";
+        }
+      }
+      return raw;
+    }
 
     async function loadTransactionHistory() {
       const filterType = document.getElementById("history-type-filter").value;
       const tbody = document.getElementById("history-table-body");
-      tbody.innerHTML = `<tr><td colspan="12" class="text-center py-8 text-slate-400"><i data-lucide="loader-2" class="w-5 h-5 animate-spin mx-auto mb-2 text-indigo-500"></i>Đang tải sổ giao dịch...</td></tr>`;
+      const mobileBox = document.getElementById("history-mobile-cards");
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-400"><i data-lucide="loader-2" class="w-5 h-5 animate-spin mx-auto mb-2 text-indigo-500"></i>Đang tải sổ giao dịch...</td></tr>`;
+      }
+      if (mobileBox) {
+        mobileBox.innerHTML = `<div class="bg-white rounded-2xl p-6 text-center text-slate-400 text-xs">Đang tải sổ giao dịch...</div>`;
+      }
       lucide.createIcons();
 
       try {
-        let url = "/api/transactions?limit=200";
+        let url = "/api/transactions?limit=1000";
         if (filterType) url += `&type=${filterType}`;
         const res = await fetch(url);
         cachedTransactionList = await res.json();
+        historyDisplayLimit = 50;
         filterTransactionHistory();
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="12" class="text-center py-6 text-rose-500 font-medium">Lỗi kết nối máy chủ khi tải lịch sử giao dịch.</td></tr>`;
+        if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-rose-500 font-medium">Lỗi kết nối máy chủ khi tải lịch sử giao dịch.</td></tr>`;
       }
     }
 
     function filterTransactionHistory() {
       const searchVal = (document.getElementById("history-search-input")?.value || "").trim().toLowerCase();
       const statusFilter = document.getElementById("history-status-filter")?.value || "";
+      const whFilter = document.getElementById("history-wh-filter")?.value || "";
 
       let filtered = cachedTransactionList;
 
@@ -3123,6 +3193,11 @@
         } else if (statusFilter === "SUCCESS") {
           filtered = filtered.filter(tx => tx.status !== "CANCELLED");
         }
+      }
+
+      if (whFilter) {
+        const whId = parseInt(whFilter);
+        filtered = filtered.filter(tx => tx.source_warehouse_id === whId || tx.target_warehouse_id === whId);
       }
 
       if (searchVal) {
@@ -3137,170 +3212,240 @@
         });
       }
 
-      renderTransactionHistoryTable(filtered);
+      filteredTransactionList = filtered;
+      historyDisplayLimit = 50;
+
+      // Cập nhật thanh thống kê nhanh
+      const activeList = filtered.filter(tx => tx.status !== "CANCELLED");
+      const sumQty = activeList.reduce((acc, tx) => acc + (tx.total_quantity || 0), 0);
+      const sumAmt = activeList.reduce((acc, tx) => acc + (tx.type === "TRANSFER" ? 0 : (tx.total_amount || 0)), 0);
+      const statCnt = document.getElementById("history-stat-count");
+      const statQty = document.getElementById("history-stat-qty");
+      const statAmt = document.getElementById("history-stat-amount");
+      if (statCnt) statCnt.textContent = filtered.length;
+      if (statQty) statQty.textContent = sumQty;
+      if (statAmt) statAmt.textContent = formatVND(sumAmt);
+
+      renderTransactionHistoryTable(filteredTransactionList);
+    }
+
+    function loadMoreHistoryRows() {
+      historyDisplayLimit += 50;
+      renderTransactionHistoryTable(filteredTransactionList);
+    }
+
+    function showAllHistoryRows() {
+      historyDisplayLimit = filteredTransactionList.length;
+      renderTransactionHistoryTable(filteredTransactionList);
     }
 
     function renderTransactionHistoryTable(list) {
       const tbody = document.getElementById("history-table-body");
+      const mobileBox = document.getElementById("history-mobile-cards");
+      const pagBox = document.getElementById("history-pagination");
       tbody.innerHTML = "";
+      if (mobileBox) mobileBox.innerHTML = "";
 
       if (!list || list.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="12" class="text-center py-12 text-slate-400">
+            <td colspan="6" class="text-center py-12 text-slate-400">
               <i data-lucide="clipboard-x" class="w-8 h-8 mx-auto mb-2 text-slate-300"></i>
               <p class="font-medium text-sm">Không tìm thấy giao dịch nào phù hợp với bộ lọc.</p>
             </td>
           </tr>
         `;
+        if (mobileBox) {
+          mobileBox.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center text-slate-400 text-xs border border-slate-200">Không tìm thấy giao dịch nào phù hợp.</div>`;
+        }
+        if (pagBox) pagBox.classList.add("hidden");
         lucide.createIcons();
         return;
       }
 
-      list.forEach((tx, idx) => {
-        const tr = document.createElement("tr");
+      const visibleList = list.slice(0, historyDisplayLimit);
+
+      if (pagBox) {
+        if (list.length > visibleList.length) {
+          pagBox.classList.remove("hidden");
+          document.getElementById("history-page-info").textContent = `Đang hiển thị ${visibleList.length} / ${list.length} phiếu giao dịch`;
+        } else {
+          pagBox.classList.add("hidden");
+        }
+      }
+
+      visibleList.forEach((tx, idx) => {
         const isCancelled = tx.status === "CANCELLED";
-        const rowBg = isCancelled 
-          ? "bg-rose-50/50 hover:bg-rose-100/70 border-b border-slate-300 opacity-80" 
-          : (idx % 2 === 0 ? "bg-white hover:bg-amber-50/70 border-b border-slate-300" : "bg-slate-50/75 hover:bg-amber-50/70 border-b border-slate-300");
-        tr.className = `${rowBg} transition-colors`;
-
-        let typeLabel = "Nhập Hàng";
-        let badgeCls = "bg-emerald-100 text-emerald-800 border border-emerald-300";
-        if (tx.type === "OUTBOUND") {
-          typeLabel = "Xuất Bán";
-          badgeCls = "bg-rose-100 text-rose-800 border border-rose-300";
-        } else if (tx.type === "TRANSFER") {
-          typeLabel = "Chuyển Kho";
-          badgeCls = "bg-sky-100 text-sky-800 border border-sky-300";
-        } else if (tx.type === "AUDIT") {
-          typeLabel = "Kiểm Kê";
-          badgeCls = "bg-purple-100 text-purple-800 border border-purple-300";
-        }
-
-        let whInfo = "";
-        let whBadgeCls = "bg-blue-50 text-blue-800 border-blue-200";
-        let whIcon = "warehouse";
-        if (tx.type === "TRANSFER") {
-          whInfo = `${tx.source_warehouse_name || 'Kho 1'} → ${tx.target_warehouse_name || 'Kho 2'}`;
-          whBadgeCls = "bg-sky-50 text-sky-800 border-sky-200";
-          whIcon = "arrow-left-right";
-        } else if (tx.type === "INBOUND" || tx.type === "AUDIT") {
-          whInfo = tx.target_warehouse_name || 'Kho 1';
-          if (tx.target_warehouse_id === 2) {
-            whBadgeCls = "bg-indigo-50 text-indigo-800 border-indigo-200";
-            whIcon = "store";
-          }
-        } else {
-          whInfo = tx.source_warehouse_name || 'Kho 2';
-          if (tx.source_warehouse_id === 2) {
-            whBadgeCls = "bg-indigo-50 text-indigo-800 border-indigo-200";
-            whIcon = "store";
-          }
-        }
-
-        // Render mặt hàng (hỗ trợ cả phụ kiện không size như Dây Lưng)
-        const itemsHTML = (tx.items || []).map(i => {
-          const isNoSz = i.size === 0 || i.has_size === 0;
-          return `
-            <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-slate-300 text-slate-800 font-medium text-[11px] shadow-2xs">
-              <strong class="${isNoSz ? 'text-indigo-800' : 'text-amber-800'}">${i.product_code}</strong>
-              ${isNoSz ? `<span class="text-slate-400 text-[10px]">(Không size)</span>:` : `<span class="text-indigo-600 font-bold">Sz ${i.size}</span>:`}
-              <span class="font-bold text-slate-900">${i.quantity}${isNoSz ? '' : 'đ'}</span>
-            </span>
-          `;
-        }).join("");
-
-        // Render thông tin khách hàng
-        let customerHTML = "";
-        if (tx.type === "OUTBOUND") {
-          const pCountBadge = tx.purchase_count ? `<span class="inline-block px-1.5 py-0.2 rounded font-bold text-[10px] ${tx.purchase_count === 1 ? 'bg-blue-100 text-blue-700 border border-blue-200' : 'bg-amber-100 text-amber-800 border border-amber-200'}">Mua lần ${tx.purchase_count}</span>` : "";
-          customerHTML = `
-            <div class="font-bold text-slate-900 flex items-center gap-1.5 flex-wrap">
-              <span>${tx.partner_name || 'Khách lẻ'}</span>
-              ${pCountBadge}
-            </div>
-            ${tx.customer_phone ? `<div class="font-mono text-[11px] text-slate-700 font-semibold mt-0.5">${tx.customer_phone}</div>` : ''}
-            ${tx.customer_address ? `<div class="text-[10px] text-slate-500 truncate max-w-xs mt-0.5" title="${tx.customer_address}">Đ/c: ${tx.customer_address}</div>` : ''}
-          `;
-        } else {
-          customerHTML = `<div class="font-bold text-slate-900">${tx.partner_name || 'Nội bộ'}</div>`;
-        }
-
-        // Trạng thái badge
-        const statusBadge = isCancelled 
-          ? `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300 block text-center">ĐÃ HỦY ĐƠN</span>`
-          : `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 block text-center">Thành Công</span>`;
-
-        // Mã phiếu nổi bật có viền ngăn cách
-        const codeHTML = isCancelled
-          ? `<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-rose-100 text-rose-800 font-mono font-bold text-xs border border-rose-300 line-through">
-               <i data-lucide="x-circle" class="w-3.5 h-3.5 text-rose-600"></i>
-               <span>${tx.code}</span>
-             </div>`
-          : `<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-900 text-amber-300 font-mono font-black text-xs border border-slate-700 shadow-sm tracking-wide">
-               <i data-lucide="receipt" class="w-3.5 h-3.5 text-amber-400"></i>
-               <span>${tx.code}</span>
-             </div>`;
-
-        // Nút hành động (Sửa thủ công + Hủy đơn)
-        const editBtn = `
-          <button onclick="openEditTransactionModal(${tx.id})" title="Sửa thủ công thông tin & mặt hàng trên phiếu" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-xs border border-amber-300 transition-all flex items-center justify-center space-x-1 shadow-sm">
-            <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-            <span>Sửa</span>
-          </button>
-        `;
-        let actionHTML = "";
-        if (isCancelled) {
-          actionHTML = `
-            <div class="flex flex-col items-center gap-1">
-              ${editBtn}
-              <span class="text-[10px] text-slate-400 italic font-medium">Đã hoàn kho</span>
-            </div>
-          `;
-        } else {
-          actionHTML = `
-            <div class="flex items-center justify-center gap-1.5 flex-wrap">
-              ${editBtn}
-              <button onclick="cancelTransactionAction(${tx.id}, '${tx.code}')" title="Hủy đơn & hoàn lại tồn kho" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs border border-rose-200 transition-all flex items-center justify-center space-x-1 shadow-sm">
-                <i data-lucide="x-circle" class="w-3.5 h-3.5"></i>
-                <span>Hủy</span>
-              </button>
-            </div>
-          `;
-        }
-
         const strikeCls = isCancelled ? "line-through text-slate-400" : "";
 
+        let typeLabel = "Nhập";
+        let badgeCls = "bg-emerald-100 text-emerald-800 border-emerald-300";
+        let leftBarCls = "border-l-4 border-l-emerald-500";
+        if (tx.type === "OUTBOUND") {
+          typeLabel = "Xuất";
+          badgeCls = "bg-rose-100 text-rose-800 border-rose-300";
+          leftBarCls = "border-l-4 border-l-rose-500";
+        } else if (tx.type === "TRANSFER") {
+          typeLabel = "Chuyển";
+          badgeCls = "bg-sky-100 text-sky-800 border-sky-300";
+          leftBarCls = "border-l-4 border-l-sky-500";
+        } else if (tx.type === "AUDIT") {
+          typeLabel = "Kiểm kê";
+          badgeCls = "bg-purple-100 text-purple-800 border-purple-300";
+          leftBarCls = "border-l-4 border-l-purple-500";
+        }
+        if (isCancelled) leftBarCls = "border-l-4 border-l-slate-300";
+
+        // Tên kho ngắn gọn dễ quét mắt
+        let whShort = "Cửa Hàng";
+        let whBadgeCls = "bg-indigo-50 text-indigo-700 border-indigo-200";
+        if (tx.type === "TRANSFER") {
+          const s = tx.source_warehouse_id === 1 ? "Ở Nhà" : "Cửa Hàng";
+          const t = tx.target_warehouse_id === 1 ? "Ở Nhà" : "Cửa Hàng";
+          whShort = `${s} → ${t}`;
+          whBadgeCls = "bg-sky-50 text-sky-700 border-sky-200";
+        } else if (tx.type === "INBOUND" || tx.type === "AUDIT") {
+          whShort = tx.target_warehouse_id === 1 ? "Ở Nhà" : "Cửa Hàng";
+          if (tx.target_warehouse_id === 1) whBadgeCls = "bg-blue-50 text-blue-700 border-blue-200";
+        } else {
+          whShort = tx.source_warehouse_id === 1 ? "Ở Nhà" : "Cửa Hàng";
+          if (tx.source_warehouse_id === 1) whBadgeCls = "bg-blue-50 text-blue-700 border-blue-200";
+        }
+
+        const dateDisp = formatShortTxDate(tx.created_at);
+        const platDisp = tx.platform && tx.platform !== "Khác" ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">${tx.platform}</span>` : "";
+        const cancelChip = isCancelled ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-700 border border-rose-300">Đã hủy</span>` : "";
+
+        // Mặt hàng
+        const itemsHTML = (tx.items && tx.items.length > 0)
+          ? tx.items.map(i => {
+              const isNoSz = i.size === 0 || i.has_size === 0;
+              return `
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border ${isNoSz ? 'border-indigo-200 bg-indigo-50/40' : 'border-amber-200 bg-amber-50/40'} text-slate-800 text-[11px] font-medium">
+                  <strong class="${isNoSz ? 'text-indigo-800' : 'text-amber-900'}">${i.product_code}</strong>
+                  ${isNoSz ? `<span class="text-slate-400 text-[10px]">(Không size)</span>` : `<span class="text-indigo-600 font-bold">Sz ${i.size}</span>`}
+                  <span class="text-slate-400">×</span>
+                  <strong class="text-slate-900">${i.quantity}</strong>
+                </span>
+              `;
+            }).join("")
+          : `<span class="text-[11px] text-slate-400 italic">(Chưa gắn mã sản phẩm)</span>`;
+
+        const cleanNote = getCleanDisplayNote(tx);
+
+        // Khách hàng / Đối tác
+        let customerHTML = "";
+        if (tx.type === "OUTBOUND") {
+          const pCountBadge = (tx.purchase_count && tx.purchase_count > 1)
+            ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">Lần ${tx.purchase_count}</span>`
+            : "";
+          customerHTML = `
+            <div class="font-bold text-slate-900 text-[12px] flex items-center gap-1.5 flex-wrap leading-snug">
+              <span class="break-words">${tx.partner_name || 'Khách lẻ'}</span>
+              ${pCountBadge}
+            </div>
+            ${tx.customer_phone ? `<div class="font-mono text-[11px] text-slate-700 font-semibold mt-0.5 flex items-center gap-1"><i data-lucide="phone" class="w-3 h-3 text-slate-400 shrink-0"></i><span>${tx.customer_phone}</span></div>` : ''}
+            ${tx.customer_address ? `<div class="text-[11px] text-slate-500 mt-0.5 leading-snug break-words">${tx.customer_address}</div>` : ''}
+          `;
+        } else {
+          customerHTML = `<div class="font-bold text-slate-800 break-words">${tx.partner_name || 'Nội bộ'}</div>`;
+        }
+
+        // Tiền & SL
+        const amtHTML = tx.type === 'TRANSFER'
+          ? `<span class="text-slate-400 font-semibold italic text-[11px]">Nội bộ</span>`
+          : `<div class="font-extrabold text-[13px] ${isCancelled ? 'line-through text-slate-400' : (tx.type === 'OUTBOUND' ? 'text-emerald-700' : 'text-slate-900')}">${formatVND(tx.total_amount)}</div>`;
+
+        const qtyHTML = `<div class="text-[11px] text-slate-500 font-semibold mt-0.5">SL: <strong class="text-slate-800">${tx.total_quantity}</strong></div>`;
+
+        // Nút thao tác gọn gàng
+        const editBtn = `
+          <button onclick="openEditTransactionModal(${tx.id})" title="Sửa thủ công phiếu này" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-[11px] border border-amber-300 transition-all inline-flex items-center gap-1">
+            <i data-lucide="pencil" class="w-3 h-3"></i><span>Sửa</span>
+          </button>
+        `;
+        const cancelBtn = isCancelled
+          ? `<span class="text-[10px] text-slate-400 italic">Đã hoàn kho</span>`
+          : `<button onclick="cancelTransactionAction(${tx.id}, '${tx.code}')" title="Hủy phiếu & hoàn tồn kho" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-[11px] border border-rose-200 transition-all inline-flex items-center gap-1">
+               <i data-lucide="x-circle" class="w-3 h-3"></i><span>Hủy</span>
+             </button>`;
+
+        // 1. Desktop row (6 cột vừa khít 100% khung hình)
+        const tr = document.createElement("tr");
+        const rowBg = isCancelled
+          ? "bg-rose-50/40 hover:bg-rose-50/80 opacity-80"
+          : (idx % 2 === 0 ? "bg-white hover:bg-amber-50/50" : "bg-slate-50/60 hover:bg-amber-50/50");
+        tr.className = `${rowBg} ${leftBarCls} transition-colors align-top`;
+
         tr.innerHTML = `
-          <td class="py-3 px-2 text-center font-bold text-slate-500 border-r border-b border-slate-200 bg-slate-100/40">${idx + 1}</td>
-          <td class="py-3 px-3 border-r border-b border-slate-200 font-mono">${codeHTML}</td>
-          <td class="py-3 px-2 text-center border-r border-b border-slate-200">
-            <span class="px-2 py-0.5 rounded text-[11px] font-bold ${badgeCls}">${typeLabel}</span>
+          <td class="py-3 px-2 text-center font-bold text-slate-400 border-r border-slate-100">${idx + 1}</td>
+          <td class="py-3 px-3 border-r border-slate-100 space-y-1.5">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="px-2 py-0.5 rounded-md font-mono font-extrabold text-[11px] ${isCancelled ? 'bg-rose-100 text-rose-700 line-through' : 'bg-slate-900 text-amber-300'}">${tx.code}</span>
+              <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${badgeCls}">${typeLabel}</span>
+              ${cancelChip}
+            </div>
+            <div class="text-[11px] text-slate-500 font-medium flex items-center gap-1">
+              <i data-lucide="calendar" class="w-3 h-3 text-slate-400 shrink-0"></i>
+              <span>${dateDisp}</span>
+            </div>
+            <div class="flex items-center gap-1 flex-wrap">
+              <span class="px-1.5 py-0.5 rounded border text-[10px] font-semibold ${whBadgeCls}">${whShort}</span>
+              ${platDisp}
+            </div>
           </td>
-          <td class="py-3 px-2 text-center border-r border-b border-slate-200">${statusBadge}</td>
-          <td class="py-3 px-2 text-center border-r border-b border-slate-200">
-            <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">${tx.platform || 'Khác'}</span>
-          </td>
-          <td class="py-3 px-2.5 text-xs text-slate-600 whitespace-nowrap border-r border-b border-slate-200 font-medium">${new Date(tx.created_at).toLocaleString('vi-VN')}</td>
-          <td class="py-3 px-3 text-xs font-medium border-r border-b border-slate-200">
-            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded font-semibold text-[11px] border ${whBadgeCls}">
-              <i data-lucide="${whIcon}" class="w-3 h-3"></i>
-              <span>${whInfo}</span>
-            </span>
-          </td>
-          <td class="py-3 px-3.5 text-xs border-r border-b border-slate-200">${customerHTML}</td>
-          <td class="py-3 px-2 text-center font-bold text-slate-900 text-xs border-r border-b border-slate-200 ${strikeCls}">
-            <span class="px-2 py-0.5 rounded bg-slate-100/80 font-bold border border-slate-200">${tx.total_quantity}</span>
-          </td>
-          <td class="py-3 px-3 text-right font-extrabold text-slate-900 text-xs border-r border-b border-slate-200 ${strikeCls}">${tx.type === 'TRANSFER' ? '<span class="text-slate-400 font-semibold italic text-[11px]">- (Nội bộ)</span>' : formatVND(tx.total_amount)}</td>
-          <td class="py-3 px-3.5 text-xs text-slate-600 border-r border-b border-slate-200">
+          <td class="py-3 px-3 border-r border-slate-100">${customerHTML}</td>
+          <td class="py-3 px-3 border-r border-slate-100 space-y-1">
             <div class="flex flex-wrap gap-1 ${strikeCls}">${itemsHTML}</div>
-            ${tx.notes ? `<p class="text-[10px] text-slate-500 italic mt-1 leading-tight">${tx.notes}</p>` : ''}
+            ${cleanNote ? `<p class="text-[11px] text-slate-500 italic leading-snug break-words">${cleanNote}</p>` : ''}
           </td>
-          <td class="py-3 px-3 text-center border-b border-slate-200">${actionHTML}</td>
+          <td class="py-3 px-3 text-right border-r border-slate-100 whitespace-nowrap">
+            ${amtHTML}
+            ${qtyHTML}
+          </td>
+          <td class="py-3 px-2 text-center">
+            <div class="flex flex-col items-center gap-1.5">
+              ${editBtn}
+              ${cancelBtn}
+            </div>
+          </td>
         `;
         tbody.appendChild(tr);
+
+        // 2. Mobile card
+        if (mobileBox) {
+          const card = document.createElement("div");
+          card.className = `bg-white rounded-2xl p-3.5 shadow-xs border border-slate-200 ${leftBarCls} space-y-2.5 ${isCancelled ? 'opacity-75 bg-rose-50/40' : ''}`;
+          card.innerHTML = `
+            <div class="flex items-start justify-between gap-2">
+              <div class="space-y-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="text-[11px] font-bold text-slate-400">#${idx + 1}</span>
+                  <span class="px-2 py-0.5 rounded-md font-mono font-extrabold text-[11px] ${isCancelled ? 'bg-rose-100 text-rose-700 line-through' : 'bg-slate-900 text-amber-300'}">${tx.code}</span>
+                  <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold ${badgeCls}">${typeLabel}</span>
+                  ${cancelChip}
+                </div>
+                <div class="flex items-center gap-1.5 flex-wrap text-[11px] text-slate-500">
+                  <span>${dateDisp}</span>
+                  <span class="px-1.5 py-0.5 rounded border text-[10px] font-semibold ${whBadgeCls}">${whShort}</span>
+                  ${platDisp}
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                ${amtHTML}
+                ${qtyHTML}
+              </div>
+            </div>
+            <div class="pt-2 border-t border-slate-100">${customerHTML}</div>
+            <div class="flex flex-wrap gap-1 ${strikeCls}">${itemsHTML}</div>
+            ${cleanNote ? `<p class="text-[11px] text-slate-500 italic">${cleanNote}</p>` : ''}
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-end gap-2">
+              ${editBtn}
+              ${cancelBtn}
+            </div>
+          `;
+          mobileBox.appendChild(card);
+        }
       });
 
       lucide.createIcons();
