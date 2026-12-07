@@ -1221,7 +1221,7 @@ def find_customer_order(search_term: str, product_code: Optional[str] = None, si
         JOIN product_variants pv ON pv.id = ti.variant_id
         JOIN products p ON p.id = pv.product_id
         JOIN warehouses w ON w.id = t.source_warehouse_id
-        WHERE t.type = 'OUTBOUND'
+        WHERE t.type = 'OUTBOUND' AND COALESCE(p.has_size, 1) = 1
     """
     params = []
     

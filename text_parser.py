@@ -107,34 +107,82 @@ def extract_platform(text: str) -> str:
 
 
 def extract_phone(text: str) -> Tuple[Optional[str], str]:
-    """Tìm số điện thoại và loại bỏ khỏi chuỗi để tránh xung đột giá/size."""
+    """Tìm số điện thoại (hỗ trợ cả sđt/sdt/đt/phone/tel/zalo, dấu chấm/gạch ngang) và loại bỏ sạch khỏi chuỗi."""
     phone = None
     remaining_text = text
 
-    # Mẫu 1: Có tiền tố sdt / phone / tel
-    m1 = re.search(r'(?:sdt|số điện thoại|điện thoại|phone|tel)[\s:]*([0-9\.\s]{9,15})', text, re.I)
+    # Mẫu 1: Có tiền tố sđt / sdt / số điện thoại / đt / phone / tel / zalo / lh
+    m1 = re.search(
+        r'(?:\b(?:sđt|sdt|số\s*đt|so\s*dt|số\s*điện\s*thoại|so\s*dien\s*thoai|điện\s*thoại|dien\s*thoai|đt|dt|phone|tel|hotline|lh|liên\s*hệ)\b)[\s:\.\-]*([0-9\.\-\s]{9,16})',
+        remaining_text,
+        re.I
+    )
     if m1:
         raw_digits = re.sub(r'[^\d]', '', m1.group(1))
-        if len(raw_digits) in [10, 11] and raw_digits.startswith('0'):
-            phone = raw_digits
-            remaining_text = text[:m1.start()] + " " + text[m1.end():]
+        if len(raw_digits) in [10, 11] and (raw_digits.startswith('0') or raw_digits.startswith('84')):
+            phone = ('0' + raw_digits[2:]) if raw_digits.startswith('84') and len(raw_digits) == 11 else raw_digits
+            remaining_text = remaining_text[:m1.start()] + " | " + remaining_text[m1.end():]
             return phone, remaining_text
 
-    # Mẫu 2: Số điện thoại chuẩn VN (03, 05, 07, 08, 09 + 8 số)
-    m2 = re.search(r'\b(0[35789]\d{8})\b', text)
+    # Mẫu 2: Số điện thoại chuẩn VN có thể có dấu chấm/gạch ngang/khoảng trắng (VD: 0984.839.779, 0984 839 779, 0984-839-779)
+    m2 = re.search(r'(?<!\d)(0[35789](?:[\.\-\s]?\d){8})(?!\d)', remaining_text)
     if m2:
-        phone = m2.group(1)
-        remaining_text = text[:m2.start()] + " " + text[m2.end():]
-        return phone, remaining_text
+        raw_digits = re.sub(r'[^\d]', '', m2.group(1))
+        if len(raw_digits) == 10:
+            phone = raw_digits
+            # Xóa luôn nhãn sđt/sdt đứng ngay trước nếu có
+            start_idx = m2.start()
+            prefix_m = re.search(r'(?:\b(?:sđt|sdt|số\s*đt|điện\s*thoại|đt|phone|tel|zalo)\b[\s:\.\-]*)$', remaining_text[:start_idx], re.I)
+            if prefix_m:
+                start_idx = prefix_m.start()
+            remaining_text = remaining_text[:start_idx] + " | " + remaining_text[m2.end():]
+            return phone, remaining_text
 
     # Mẫu 3: Bất kỳ chuỗi 10 số bắt đầu bằng 0
-    m3 = re.search(r'\b(0\d{9})\b', text)
+    m3 = re.search(r'(?<!\d)(0\d{9})(?!\d)', remaining_text)
     if m3:
         phone = m3.group(1)
-        remaining_text = text[:m3.start()] + " " + text[m3.end():]
+        start_idx = m3.start()
+        prefix_m = re.search(r'(?:\b(?:sđt|sdt|số\s*đt|điện\s*thoại|đt|phone|tel|zalo)\b[\s:\.\-]*)$', remaining_text[:start_idx], re.I)
+        if prefix_m:
+            start_idx = prefix_m.start()
+        remaining_text = remaining_text[:start_idx] + " | " + remaining_text[m3.end():]
         return phone, remaining_text
 
     return None, remaining_text
+
+
+def extract_extra_notes(text: str) -> Tuple[List[str], str]:
+    """
+    Tách các cụm ghi chú đơn hàng / quảng cáo / thanh toán / URL ra khỏi chuỗi
+    trước khi phân tích Tên và Địa chỉ để không bị dính vào địa chỉ hoặc tên khách.
+    """
+    remaining = text
+    extra_notes: List[str] = []
+
+    # 1. Xóa URL (Facebook, link...) và chuỗi #### từ Excel
+    remaining = re.sub(r'https?://\S+', ' ', remaining, flags=re.I)
+    remaining = re.sub(r'#{3,}', ' ', remaining)
+
+    note_patterns = [
+        (r'\bchạy\s*quảng\s*cáo\b|\bchay\s*quang\s*cao\b|\bchạy\s*qc\b|\bchay\s*qc\b|\bchạy\s*ads\b|\bchay\s*ads\b', "Chạy QC"),
+        (r'\bfree\s*ship\b|\bfreeship\b|\bmiễn\s*ship\b|\bmien\s*ship\b', "Freeship"),
+        (r'\bđã\s*(?:ck|chuyển\s*khoản)\b|\bda\s*(?:ck|chuyen\s*khoan)\b|\bchuyển\s*khoản\b|\bchuyen\s*khoan\b|\bck\b', "Chuyển khoản"),
+        (r'\bship\s*cod\b|\bcod\b|\bthu\s*hộ\b|\bthu\s*ho\b', "COD"),
+        (r'\b(?:đã\s*)?cọc\s*\d+\s*k?\b|\b(?:da\s*)?coc\s*\d+\s*k?\b', None),
+        (r'\bmua\s*(?:lần|lan)\s*\d+\b|\bmua\s*nhiều\s*lần\b|\bkhách\s*(?:quen|cũ|ruột)\b', None),
+        (r'\bgiao\s*giờ\s*hành\s*chính\b|\bgiao\s*hc\b|\bgiờ\s*hc\b', "Giao giờ HC"),
+        (r'\bkiểm\s*tra\s*hàng\b|\bcho\s*thử\b|\bđược\s*thử\b', None),
+    ]
+
+    for pat, canonical in note_patterns:
+        for m in list(re.finditer(pat, remaining, re.I)):
+            label = canonical if canonical else m.group(0).strip()
+            if label not in extra_notes:
+                extra_notes.append(label)
+        remaining = re.sub(pat, ' ', remaining, flags=re.I)
+
+    return extra_notes, remaining
 
 
 def extract_product_and_items(text: str, all_products: List[Dict[str, Any]]) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, int]], str]:
@@ -379,10 +427,10 @@ def extract_quantity(text: str) -> Tuple[int, str]:
 
 def extract_name_and_address(original_text: str, remaining_text: str, tx_type: str) -> Tuple[Optional[str], Optional[str]]:
     """
-    Bóc tách Tên khách hàng và Địa chỉ.
-    - Với INBOUND: partner_name là Nhà cung cấp/Xưởng, address = None.
-    - Với TRANSFER: partner_name là Điều chuyển nội bộ, address = None.
-    - Với OUTBOUND: Ưu tiên nhận diện theo mẫu từ khóa trên chuỗi gốc, sau đó fallback sang phân tích tự do không cố định vị trí.
+    Bóc tách Tên khách hàng và Địa chỉ chính xác từ remaining_text (đã bóc sạch SĐT, mã giày, size, giá, kho, nền tảng, ghi chú).
+    - Hỗ trợ tách theo dấu phẩy, chấm phẩy, xuống dòng, tab, gạch đứng VÀ dấu chấm hết câu (bảo vệ TP., P., Q., Đ., TX., TT.).
+    - Ưu tiên nhận diện tên có danh xưng (A/Anh/Chị/C/Em/Mr/Ms/Bác/Chú/Cô/Tên/Khách/Người nhận).
+    - Dùng word-boundary cho từ khóa địa chỉ để không nhận nhầm tên người Việt thành địa chỉ.
     """
     if tx_type == "INBOUND":
         m_sup = re.search(r'(?:từ|nhà cung cấp|ncc|xưởng)[\s:]+([^,;\n]+)', original_text, re.I)
@@ -392,117 +440,155 @@ def extract_name_and_address(original_text: str, remaining_text: str, tx_type: s
     if tx_type == "TRANSFER":
         return "Điều chuyển nội bộ", None
 
-    name = None
-    address = None
-
-    # 1. Thử nhận diện theo cấu trúc từ khóa trên chuỗi gốc
-    m_name = re.search(
-        r'(?:bán\s+cho|xuất\s+cho|khách\s+hàng|khách|tên)[\s:]+([^,;\n]+?)(?=(?:\s+(?:sdt|số điện thoại|điện thoại|phone|địa chỉ|đ/c|đc|ở|tại|đôi giày|đôi|giày|mã|size|sz|cỡ|giá|tiền|qua|nền tảng|\b0[3-9]\d{8}\b))|$)',
-        original_text,
-        re.I
-    )
-    if m_name:
-        cand = m_name.group(1).strip(" ,.-:")
-        if cand and len(cand) <= 50 and not any(kw in cand.lower() for kw in ["địa chỉ", "kho", "sdt"]):
-            name = cand.title()
-
-    if not name:
-        m_name2 = re.search(
-            r'\b(?:cho|khách)\s+(?:anh|chị|em|bạn|bác|cô|chú)?\s*([a-zA-ZÀ-ỹ\s]{2,30}?)(?=(?:\s+(?:sdt|số|địa|ở|tại|đôi|giày|mã|size|giá|qua|tiktok|shopee|voz|\b0[3-9]\d{8}\b))|$)',
-            original_text,
-            re.I
-        )
-        if m_name2:
-            cand = m_name2.group(1).strip(" ,.-:")
-            if cand and len(cand) <= 50 and not any(kw in cand.lower() for kw in ["địa chỉ", "kho", "sdt"]):
-                name = cand.title()
-
     def clean_addr_str(raw: Optional[str]) -> Optional[str]:
         if not raw:
             return None
-        res = re.sub(r'^(?:ở|tại|đ/c|đc|địa chỉ)\s*[:\-]?', '', raw, flags=re.I)
-        res = re.sub(r'\s*(?:lấy|lay|nhận|nhan|đôi|doi|giày|giay|hàng|hang|nhé|nha|ạ)\s*$', '', res, flags=re.I).strip(" ,.-:")
+        res = re.sub(r'^(?:địa\s*chỉ|dia\s*chi|đ/c|đc|dc|ở|tại)\s*[:\-]?\s*', '', raw, flags=re.I)
+        res = re.sub(r'\s*(?:lấy|lay|nhận|nhan|đôi|doi|giày|giay|hàng|hang|nhé|nha|ạ)\s*$', '', res, flags=re.I)
+        res = re.sub(r'\s+', ' ', res).strip(" ,.-:;|")
         return res if len(res) > 1 else None
 
-    m_addr = re.search(
-        r'(?:địa\s+chỉ|đ/c|đc|ở|tại)[\s:]+([^;\n]+?)(?=(?:\s+(?:đôi\s+giày|đôi|giày|mã|size|sz|cỡ|giá|tiền|sdt|số điện thoại|phone|sl|số lượng|qua|nền tảng))|$)',
-        original_text,
-        re.I
-    )
-    if m_addr:
-        cand = m_addr.group(1).strip(" ,.-:")
-        address = clean_addr_str(cand)
+    # Danh sách từ nhãn rác tuyệt đối không bao giờ là tên khách hàng
+    INVALID_NAME_WORDS = {
+        "sdt", "sđt", "đt", "dt", "phone", "tel", "zalo", "fb", "facebook", "page",
+        "địa chỉ", "dia chi", "đ/c", "đc", "dc", "kho", "nhà", "nha", "k", "ok",
+        "size", "sz", "cỡ", "giá", "gia", "đôi", "doi", "giày", "giay", "ship",
+        "gửi", "gui", "nhận", "nhan", "lấy", "lay", "bán", "ban", "xuất", "xuat",
+        "khách", "khach", "tên", "ten", "anh", "chị", "chi", "em", "a", "c", "e", "mr", "ms"
+    }
 
-    if name and address:
-        return name, address
-
-    # 2. Phân tích tự do không cố định vị trí trên remaining_text (ví dụ: 'Trần Minh Trí, 103/1 Cù Chính Lan, Thanh Khê, Đà Nẵng')
+    # Chuẩn bị chuỗi remaining_text
     clean_rem = remaining_text
-    if address:
-        clean_rem = re.sub(rf'(?:địa\s+chỉ|đ/c|đc|ở|tại)[\s:]+{re.escape(address)}', ' ', clean_rem, flags=re.I)
-        clean_rem = clean_rem.replace(address, ' ')
 
-    # Làm sạch các từ thừa không thuộc về tên hay địa chỉ
-    garbage_kws = [
+    # Xóa các từ nhãn thừa độc lập trước khi tách đoạn (nhưng GIỮ danh xưng A/Anh/Chị/Mr... để nhận diện đoạn tên!)
+    label_garbage = [
+        r'\b(?:sđt|sdt|số\s*đt|so\s*dt|số\s*điện\s*thoại|điện\s*thoại|phone|tel)\b\s*[:\.\-]?',
         r'\bbán\s+(?:từ\s+)?cho\b', r'\bbán\s+từ\b', r'\bbán\b', r'\bxuất\s+cho\b', r'\bxuất\b',
-        r'\bcho\s+(?:anh|chị|em|bạn|bác|cô|chú)\b', r'\b(?:anh|chị|em|bạn|bác|cô|chú)\b',
-        r'\bđôi\s+giày\b', r'\bđôi\b', r'\bgiày\b',
-        r'\bqua\b', r'\btại\b', r'\bở\b', r'\bkhách\b', r'\btên\b', r'\bvà\b', r'\bvới\b',
-        r'\blấy\b', r'\blay\b', r'\btừ\b'
+        r'\bđôi\s+giày\b', r'\bđôi\b', r'\bgiày\b', r'\bdây\s*lưng\b',
+        r'\bqua\b', r'\bvà\b', r'\bvới\b', r'\blấy\b', r'\blay\b', r'\btừ\b',
+        r'(?:^|[\s,;])k(?=$|[\s,;])'
     ]
-    for g in garbage_kws:
+    for g in label_garbage:
         clean_rem = re.sub(g, " ", clean_rem, flags=re.I)
 
-    parts = [p.strip() for p in re.split(r'[,;\n\-]+', clean_rem) if p.strip()]
+    # Bảo vệ các viết tắt địa chỉ trước khi tách theo dấu chấm hết câu (TP., P., Q., Đ., TX., TT., H., X., KP., TDP.)
+    protected = re.sub(
+        r'\b(TP|P|Q|Đ|D|TX|TT|H|X|KP|TDP|Mr|Ms|Mrs|Dr)\.\s*',
+        lambda m: f"{m.group(1)}__DOT__ ",
+        clean_rem,
+        flags=re.I
+    )
+    # Tách thêm ranh giới khi có cụm "ở <địa chỉ>", "tại <địa chỉ>", "địa chỉ:", "đ/c:", hoặc "số <số nhà>" nằm giữa đoạn không có dấu phẩy
+    protected = re.sub(
+        r'(?<!ngõ)(?<!ngo)(?<!ngách)(?<!ngach)(?<!hẻm)(?<!hem)(?<!nhà)(?<!nha)\s+(?=(?:địa\s*chỉ|dia\s*chi|đ/c|đc|ở|tại)\b[\s:]+|\bsố\s+\d+\b)',
+        ' | ',
+        protected,
+        flags=re.I
+    )
+    # Tách đoạn theo dấu phẩy, chấm phẩy, xuống dòng, tab, gạch đứng, dấu chấm hết câu (. + khoảng trắng hoặc cuối dòng), hoặc " - "
+    raw_parts = re.split(r'[,;\n\t|]+|\.\s+|\.$|\s+-\s+', protected)
+    parts = [p.replace("__DOT__", ".").strip(" ,.-:;|") for p in raw_parts if p and p.strip(" ,.-:;|")]
 
-    name_candidates = []
-    address_parts = []
+    # Pattern kiểm tra địa chỉ dùng word-boundary chuẩn
+    addr_kw_pattern = r'(?:^|[\s,/\.])(?:' + '|'.join(re.escape(kw) for kw in ADDRESS_KEYWORDS) + r')(?=$|[\s,/\.\d])'
+    honorific_pattern = r'^(?:(?:người\s*nhận|nguoi\s*nhan|khách\s*hàng|khach\s*hang|khách|khach|tên|ten|cho)\s*[:\-]?\s*)?(?:(?:anh|chị|chi|em|bác|bac|chú|chu|cô|co|mr\.?|ms\.?|mrs\.?|a\.?|c\.?|e\.?)\s+)(.+)$'
+    explicit_name_label = r'^(?:người\s*nhận|nguoi\s*nhan|khách\s*hàng|khach\s*hang|khách|khach|tên|ten|bán\s*cho|gửi\s*cho|cho)\s*[:\-]?\s+(.+)$'
+
+    name = None
+    explicit_name_candidates: List[str] = []
+    plain_name_candidates: List[str] = []
+    address_parts: List[str] = []
+
+    def is_address_segment(seg: str) -> bool:
+        seg_l = seg.lower()
+        if re.match(r'^(?:địa\s*chỉ|dia\s*chi|đ/c|đc|dc|ở|tại)\b', seg_l):
+            return True
+        if re.search(addr_kw_pattern, seg_l, re.I):
+            return True
+        if re.search(r'\d+\s*[/\-]\s*\d+', seg):
+            return True
+        if re.search(r'\b(?:p|q|kp|tdp)\.?\s*\d+\b', seg_l):
+            return True
+        if re.search(r'\d+', seg):
+            return True
+        return False
+
+    def is_valid_person_name(cand: str) -> bool:
+        c = re.sub(r'\s+', ' ', cand).strip(" ,.-:;|")
+        if not c or len(c) < 2 or len(c) > 45:
+            return False
+        if c.lower() in INVALID_NAME_WORDS:
+            return False
+        if re.search(r'\d', c):
+            return False
+        words = c.split()
+        if not (1 <= len(words) <= 6):
+            return False
+        if all(w.lower().strip('.') in INVALID_NAME_WORDS for w in words):
+            return False
+        return True
 
     for part in parts:
-        part_clean = part.strip(" ,.-:")
-        if not part_clean:
+        part_clean = re.sub(r'\s+', ' ', part).strip(" ,.-:;|")
+        if not part_clean or part_clean.lower() in INVALID_NAME_WORDS:
             continue
 
-        part_lower = part_clean.lower()
+        # Ưu tiên 1: Có tiền tố danh xưng rõ ràng (VD: "A Việt Quốc", "Anh Tuấn", "Chị Hoa", "Mr Tình")
+        m_hon = re.match(honorific_pattern, part_clean, re.I)
+        if m_hon and not is_address_segment(part_clean):
+            cand_core = m_hon.group(1).strip(" ,.-:;|")
+            if is_valid_person_name(cand_core):
+                # Giữ nguyên gọn đẹp (VD: "A Việt Quốc" -> "Việt Quốc" nếu muốn gọn, hoặc giữ nguyên tên lõi)
+                explicit_name_candidates.append(cand_core)
+                continue
 
-        # Kiểm tra xem phần này có chứa đặc điểm của địa chỉ không
-        has_address_marker = (
-            any(kw in part_lower for kw in ADDRESS_KEYWORDS) or
-            bool(re.search(r'\d+\s*[/|\-]\s*\d+', part_clean)) or
-            bool(re.search(r'\b(số|ngõ|hẻm|đường|phường|quận|tp|tỉnh)\b', part_lower)) or
-            bool(re.search(r'\d+', part_clean) and len(part_clean) > 8)
-        )
+        # Ưu tiên 2: Có nhãn "Tên: ...", "Khách: ...", "Người nhận: ..."
+        m_lbl = re.match(explicit_name_label, part_clean, re.I)
+        if m_lbl and not is_address_segment(m_lbl.group(1)):
+            cand_core = m_lbl.group(1).strip(" ,.-:;|")
+            if is_valid_person_name(cand_core):
+                explicit_name_candidates.append(cand_core)
+                continue
 
-        if has_address_marker:
-            address_parts.append(part_clean)
+        # Ưu tiên 3: Kiểm tra dấu hiệu địa chỉ
+        if is_address_segment(part_clean):
+            cleaned_a = clean_addr_str(part_clean)
+            if cleaned_a:
+                address_parts.append(cleaned_a)
+            continue
+
+        # Ưu tiên 4: Chuỗi ngắn không có số, không có từ khóa địa chỉ -> ứng viên tên khách
+        if is_valid_person_name(part_clean):
+            plain_name_candidates.append(part_clean)
         else:
-            words = part_clean.split()
-            if 1 <= len(words) <= 5 and not re.search(r'\d', part_clean):
-                name_candidates.append(part_clean)
-            else:
-                address_parts.append(part_clean)
+            cleaned_a = clean_addr_str(part_clean)
+            if cleaned_a:
+                address_parts.append(cleaned_a)
 
-    if not name and name_candidates:
-        name = name_candidates[0].title()
-        # Những ứng viên tên còn lại chính là thuộc về địa chỉ
-        for extra in name_candidates[1:]:
-            address_parts.append(extra)
-    elif name and name_candidates:
-        for cand in name_candidates:
-            if name.lower() not in cand.lower():
-                address_parts.append(cand)
+    # Chọn tên khách hàng tốt nhất
+    if explicit_name_candidates:
+        name = explicit_name_candidates[0].title()
+        # Các ứng viên còn lại (nếu khác tên) đưa về địa chỉ (VD: tên khu vực/phường không ghi chữ phường)
+        for extra in explicit_name_candidates[1:] + plain_name_candidates:
+            if extra.lower() != name.lower():
+                address_parts.append(extra)
+    elif plain_name_candidates:
+        # Nếu có nhiều ứng viên tên (VD: "Trần Minh Trí", "Thanh Khê"), chọn ứng viên đầu tiên làm tên, phần sau là địa chỉ
+        name = plain_name_candidates[0].title()
+        for extra in plain_name_candidates[1:]:
+            if extra.lower() != name.lower():
+                address_parts.append(extra)
 
+    # Dọn sạch địa chỉ cuối cùng
     clean_address_parts = []
     for ap in address_parts:
-        if name and name.lower() in ap.lower():
+        if name and ap.lower() == name.lower():
             continue
-        ap_clean = re.sub(r'\b(lấy|lay|đôi|doi|giày|giay|qua|bán|ban|cho|anh|chị|em|bác|cô|chú)\b', '', ap, flags=re.I).strip(" ,.-:")
-        if ap_clean and len(ap_clean) > 1:
-            clean_address_parts.append(ap_clean)
+        ap_c = clean_addr_str(ap)
+        if ap_c and ap_c.lower() not in INVALID_NAME_WORDS:
+            clean_address_parts.append(ap_c)
 
-    if not address and clean_address_parts:
-        address = ", ".join(clean_address_parts)
-
+    address = ", ".join(clean_address_parts) if clean_address_parts else None
     address = clean_addr_str(address)
     return name, address
 
@@ -982,8 +1068,11 @@ def parse_natural_language(text: str) -> Dict[str, Any]:
     # 2. Nền tảng bán hàng
     platform = extract_platform(text_clean)
 
+    # 2.5 Tách các cụm ghi chú (chạy quảng cáo, freeship, CK/COD, URL...) để không lẫn vào Tên/Địa chỉ
+    extra_notes, text_after_notes = extract_extra_notes(text_clean)
+
     # 3. Bóc tách số điện thoại
-    phone, text_after_phone = extract_phone(text_clean)
+    phone, text_after_phone = extract_phone(text_after_notes)
 
     # 4. Bóc tách sản phẩm & danh sách size giày + số lượng (hỗ trợ nhiều size)
     all_prods = get_all_products()
@@ -1121,19 +1210,13 @@ def parse_natural_language(text: str) -> Dict[str, Any]:
     else:
         warehouse_name_display = source_wh_name
 
-    # Ghi chú tổng hợp
+    # Ghi chú tổng hợp (giữ gọn gàng, lưu các ghi chú phụ như Chạy QC / Freeship / CK)
     notes_parts = []
-    if name:
-        notes_parts.append(f"Khách/Đơn vị: {name}")
-    if phone:
-        notes_parts.append(f"SĐT: {phone}")
-    if address:
-        notes_parts.append(f"Đ/c: {address}")
-    if platform and platform != "Khác":
-        notes_parts.append(f"Nền tảng: {platform}")
-    if tx_type == "OUTBOUND":
-        notes_parts.append(f"Lần mua: {purchase_count}")
-    notes = " | ".join(notes_parts) if notes_parts else "Nhập liệu toàn năng"
+    if extra_notes:
+        notes_parts.extend(extra_notes)
+    if tx_type == "OUTBOUND" and purchase_count > 1:
+        notes_parts.append(f"Mua lần {purchase_count}")
+    notes = " | ".join(notes_parts) if notes_parts else ""
 
     # Kiểm tra trường còn thiếu
     missing_fields = []
@@ -1309,8 +1392,6 @@ def parse_and_create_transaction(text: str) -> Dict[str, Any]:
                 }
 
     partner = parsed["partner_name"] or ("Nhà cung cấp / Xưởng sản xuất" if parsed["type"] == "INBOUND" else "Khách lẻ")
-    if parsed["phone"]:
-        partner = f"{partner} - {parsed['phone']}"
 
     tx_items = [{
         "variant_id": it["variant_id"],
