@@ -206,26 +206,26 @@ def extract_product_and_items(text: str, all_products: List[Dict[str, Any]]) -> 
     prod_pos = None
     for p in sorted_prods:
         code_esc = re.escape(p['code'])
-        pattern = rf'(?:\b|đôi\s+|giày\s+|mã\s+)({code_esc})(?=\b|\s+|$|[\-\s]?(?:3[8-9]|4[0-7])\b)'
+        pattern = rf'(?:\b|đôi\s+|giày\s+|mã\s+)({code_esc})(?=\b|\s+|$|[\-\s]?(?:3[8-9]|4[0-8])\b)'
         m = re.search(pattern, remaining, re.I)
         if m:
             matched_prod = p
             prod_pos = m.start(1)
             # Nếu ngay sau mã là dấu '-' nối trực tiếp với size (VD: CT-BT-47), thay dấu '-' thành khoảng trắng để tách sạch size
             after_str = remaining[m.end(1):]
-            if re.match(r'^-(3[8-9]|4[0-7])\b', after_str):
+            if re.match(r'^-(3[8-9]|4[0-8])\b', after_str):
                 after_str = " " + after_str[1:]
             remaining = remaining[:m.start(1)] + " " + after_str
             break
 
     if not matched_prod:
         for p in sorted_prods:
-            m2 = re.search(r'\b' + re.escape(p['code']) + r'(?=\b|[\-\s]?(?:3[8-9]|4[0-7])\b)', remaining, re.I)
+            m2 = re.search(r'\b' + re.escape(p['code']) + r'(?=\b|[\-\s]?(?:3[8-9]|4[0-8])\b)', remaining, re.I)
             if m2:
                 matched_prod = p
                 prod_pos = m2.start()
                 after_str = remaining[m2.end():]
-                if re.match(r'^-(3[8-9]|4[0-7])\b', after_str):
+                if re.match(r'^-(3[8-9]|4[0-8])\b', after_str):
                     after_str = " " + after_str[1:]
                 remaining = remaining[:m2.start()] + " " + after_str
                 break
@@ -267,7 +267,7 @@ def extract_product_and_items(text: str, all_products: List[Dict[str, Any]]) -> 
 
     # 2. Mẫu 1: [size] <size> <số> (đôi/cặp/chiếc/c)
     # VD: '38 5 đôi', 'size 38 5 đôi', '40 3 đôi', '43 2 đôi', '38: 5 đôi', '38 x 5 đôi'
-    p1 = r'(?:size|sz|cỡ)?\s*(3[8-9]|4[0-7])\s*[:x\-=,\s]?\s*(\d+)\s*(?:đôi|doi|cặp|cap|chiếc|chiec|c)\b'
+    p1 = r'(?:size|sz|cỡ)?\s*(3[8-9]|4[0-8])\s*[:x\-=,\s]?\s*(\d+)\s*(?:đôi|doi|cặp|cap|chiếc|chiec|c)\b'
     matches1 = list(re.finditer(p1, remaining, re.I))
     for m in reversed(matches1):
         sz = int(m.group(1))
@@ -277,7 +277,7 @@ def extract_product_and_items(text: str, all_products: List[Dict[str, Any]]) -> 
             remaining = remaining[:m.start()] + " " + remaining[m.end():]
 
     # 3. Mẫu 2: <số> (đôi/cặp/chiếc) [size] <size> (VD: '5 đôi size 38', '3 đôi 40')
-    p2 = r'(\d+)\s*(?:đôi|doi|cặp|cap|chiếc|chiec|c)\s*(?:size|sz|cỡ)?\s*[:\-\s]?\s*(3[8-9]|4[0-7])\b'
+    p2 = r'(\d+)\s*(?:đôi|doi|cặp|cap|chiếc|chiec|c)\s*(?:size|sz|cỡ)?\s*[:\-\s]?\s*(3[8-9]|4[0-8])\b'
     matches2 = list(re.finditer(p2, remaining, re.I))
     for m in reversed(matches2):
         qty = int(m.group(1))
@@ -287,7 +287,7 @@ def extract_product_and_items(text: str, all_products: List[Dict[str, Any]]) -> 
             remaining = remaining[:m.start()] + " " + remaining[m.end():]
 
     # 4. Mẫu 3: Dạng 38x5, 40x3, 43-2, 43: 2, size 38: 5 (giới hạn SL 1-99, không bắt nhầm giá 680k)
-    p3 = r'(?:size|sz|cỡ)?\s*(3[8-9]|4[0-7])\s*[:x\-]\s*([1-9]\d?)\b(?!\s*(?:k|nghìn|ngàn|tr|triệu|đ|vnd)\b)'
+    p3 = r'(?:size|sz|cỡ)?\s*(3[8-9]|4[0-8])\s*[:x\-]\s*([1-9]\d?)\b(?!\s*(?:k|nghìn|ngàn|tr|triệu|đ|vnd)\b)'
     matches3 = list(re.finditer(p3, remaining, re.I))
     for m in reversed(matches3):
         sz = int(m.group(1))
@@ -298,7 +298,7 @@ def extract_product_and_items(text: str, all_products: List[Dict[str, Any]]) -> 
 
     # 5. Mẫu 4: Dạng chuỗi không có chữ đôi (VD: '38 5, 40 3, 43 2' hoặc '38 5. 40 3 43 2')
     if not items:
-        p4 = r'(?<![/0-9\-])\b(3[8-9]|4[0-7])\s*[:,\-\s]\s*([1-9]\d?)\b(?![/0-9\-])'
+        p4 = r'(?<![/0-9\-])\b(3[8-9]|4[0-8])\s*[:,\-\s]\s*([1-9]\d?)\b(?![/0-9\-])'
         matches4 = list(re.finditer(p4, remaining, re.I))
         if len(matches4) >= 2:
             for m in reversed(matches4):
@@ -309,13 +309,13 @@ def extract_product_and_items(text: str, all_products: List[Dict[str, Any]]) -> 
 
     # 6. Mẫu đơn truyền thống: Tìm 1 size duy nhất (38-47)
     if not items:
-        m_sz = re.search(r'(?:size|sz|cỡ|kích\s*cỡ)\s*[:\-\s]?\s*(3[8-9]|4[0-7])\b', remaining, re.I)
+        m_sz = re.search(r'(?:size|sz|cỡ|kích\s*cỡ)\s*[:\-\s]?\s*(3[8-9]|4[0-8])\b', remaining, re.I)
         if m_sz:
             sz = int(m_sz.group(1))
             remaining = remaining[:m_sz.start()] + " " + remaining[m_sz.end():]
             items.append({"size": sz, "quantity": 1})
         else:
-            candidates = list(re.finditer(r'(?<![/0-9\-])\b(3[8-9]|4[0-7])\b(?![/0-9\-])', remaining))
+            candidates = list(re.finditer(r'(?<![/0-9\-])\b(3[8-9]|4[0-8])\b(?![/0-9\-])', remaining))
             if candidates:
                 # Ưu tiên số size đứng gần mã giày nhất (tránh lấy nhầm số trong tên như 'Châu 41' hay số nhà)
                 if prod_pos is not None:
@@ -729,7 +729,7 @@ def parse_exchange_request(text_clean: str, text_normalized: str, all_prods: Lis
     code_pat = r'\b(' + '|'.join(re.escape(c) for c in prod_codes) + r')\b'
 
     codes_found = [x.upper() for x in re.findall(code_pat, after_doi, flags=re.I)]
-    sizes_found = [int(x) for x in re.findall(r'\b(3[8-9]|4[0-7])\b', after_doi)]
+    sizes_found = [int(x) for x in re.findall(r'\b(3[8-9]|4[0-8])\b', after_doi)]
 
     if len(sizes_found) >= 2:
         old_size, new_size = sizes_found[0], sizes_found[1]
@@ -872,7 +872,7 @@ def parse_adjustment_request(text_clean: str, text_normalized: str, all_prods: L
     code = m_code.group(1).upper() if m_code else None
     matched_prod = prod_map.get(code) if code else None
 
-    sizes_found = [int(x) for x in re.findall(r'\b(3[8-9]|4[0-7])\b', text_clean)]
+    sizes_found = [int(x) for x in re.findall(r'\b(3[8-9]|4[0-8])\b', text_clean)]
     sz = sizes_found[-1] if sizes_found else None
 
     missing_fields = []
@@ -881,7 +881,7 @@ def parse_adjustment_request(text_clean: str, text_normalized: str, all_prods: L
     if not matched_prod:
         missing_fields.append("Mã mẫu giày")
     if not sz:
-        missing_fields.append("Size giày (38-47)")
+        missing_fields.append("Size giày (38-48)")
 
     current_stock = 0
     new_stock = 0

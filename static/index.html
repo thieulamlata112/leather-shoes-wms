@@ -423,6 +423,7 @@
                 <th id="th-size-45" class="sticky top-0 z-30 py-3.5 px-2 text-center bg-slate-800 text-amber-300 font-bold border-b-2 border-slate-700 border-l border-slate-700/60 shadow-sm w-12 transition-colors">45</th>
                 <th id="th-size-46" class="sticky top-0 z-30 py-3.5 px-2 text-center bg-slate-800 text-amber-300 font-bold border-b-2 border-slate-700 border-l border-slate-700/60 shadow-sm w-12 transition-colors">46</th>
                 <th id="th-size-47" class="sticky top-0 z-30 py-3.5 px-2 text-center bg-slate-800 text-amber-300 font-bold border-b-2 border-slate-700 border-l border-slate-700/60 shadow-sm w-12 transition-colors">47</th>
+            <th id="th-size-48" class="sticky top-0 z-30 py-3.5 px-2 text-center bg-slate-800 text-amber-300 font-bold border-b-2 border-slate-700 border-l border-slate-700/60 shadow-sm w-12 transition-colors">48</th>
                 <th class="sticky top-0 z-30 py-3.5 px-3 text-center bg-slate-900 border-b-2 border-slate-700 border-l border-slate-700/60 shadow-sm whitespace-nowrap">Tổng Tồn</th>
                 <th class="sticky top-0 z-30 py-3.5 px-4 text-center bg-slate-900 border-b-2 border-slate-700 border-l border-slate-700/60 shadow-sm whitespace-nowrap">Thao Tác Nhanh</th>
               </tr>
@@ -675,6 +676,11 @@
                 <span class="block text-[11px] text-slate-400 mb-1" id="outbound-cur-47">Tồn: 0</span>
                 <input type="number" min="0" value="0" id="outbound-qty-47" oninput="calcOutboundTotal()" class="w-full text-center py-1.5 border border-slate-200 rounded text-sm font-semibold focus:ring-rose-500 focus:outline-none" />
               </div>
+              <div class="bg-white p-2 rounded-lg border border-slate-200">
+                <span class="block text-xs font-bold text-slate-600">Size 48</span>
+                <span class="block text-[11px] text-slate-400 mb-1" id="outbound-cur-48">Tồn: 0</span>
+                <input type="number" min="0" value="0" id="outbound-qty-48" oninput="calcOutboundTotal()" class="w-full text-center py-1.5 border border-slate-200 rounded text-sm font-semibold focus:ring-rose-500 focus:outline-none" />
+              </div>
             </div>
 
             <!-- Outbound Summary -->
@@ -791,6 +797,7 @@
                     <th class="py-2 px-2">45</th>
                     <th class="py-2 px-2">46</th>
                     <th class="py-2 px-2">47</th>
+                    <th class="py-2 px-2">48</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200">
@@ -806,6 +813,7 @@
                     <td id="audit-sys-45" class="font-bold text-slate-700">0</td>
                     <td id="audit-sys-46" class="font-bold text-slate-700">0</td>
                     <td id="audit-sys-47" class="font-bold text-slate-700">0</td>
+                    <td id="audit-sys-48" class="font-bold text-slate-700">0</td>
                   </tr>
                   <tr class="bg-purple-50/50">
                     <td class="py-2 px-2 font-semibold text-left text-purple-900">Đếm Thực Tế (*)</td>
@@ -819,6 +827,7 @@
                     <td><input type="number" min="0" value="0" id="audit-act-45" oninput="calcAuditDiff()" class="w-14 text-center py-1 border border-purple-300 rounded font-bold" /></td>
                     <td><input type="number" min="0" value="0" id="audit-act-46" oninput="calcAuditDiff()" class="w-14 text-center py-1 border border-purple-300 rounded font-bold" /></td>
                     <td><input type="number" min="0" value="0" id="audit-act-47" oninput="calcAuditDiff()" class="w-14 text-center py-1 border border-purple-300 rounded font-bold" /></td>
+                    <td><input type="number" min="0" value="0" id="audit-act-48" oninput="calcAuditDiff()" class="w-14 text-center py-1 border border-purple-300 rounded font-bold" /></td>
                   </tr>
                   <tr class="bg-white">
                     <td class="py-2 px-2 font-semibold text-left text-slate-500">Chênh Lệch</td>
@@ -832,6 +841,7 @@
                     <td id="audit-diff-45" class="font-bold text-slate-500">0</td>
                     <td id="audit-diff-46" class="font-bold text-slate-500">0</td>
                     <td id="audit-diff-47" class="font-bold text-slate-500">0</td>
+                    <td id="audit-diff-48" class="font-bold text-slate-500">0</td>
                   </tr>
                 </tbody>
               </table>
@@ -1106,6 +1116,7 @@
               <div><span class="text-[10px] text-slate-500">45</span><input type="number" min="0" value="0" id="np-k1-45" class="w-full py-1 text-center border rounded font-semibold" /></div>
               <div><span class="text-[10px] text-slate-500">46</span><input type="number" min="0" value="0" id="np-k1-46" class="w-full py-1 text-center border rounded font-semibold" /></div>
               <div><span class="text-[10px] text-slate-500">47</span><input type="number" min="0" value="0" id="np-k1-47" class="w-full py-1 text-center border rounded font-semibold" /></div>
+              <div><span class="text-[10px] text-slate-500">48</span><input type="number" min="0" value="0" id="np-k1-48" class="w-full py-1 text-center border rounded font-semibold" /></div>
             </div>
           </div>
 
@@ -1123,6 +1134,7 @@
               <div><span class="text-[10px] text-slate-500">45</span><input type="number" min="0" value="0" id="np-k2-45" class="w-full py-1 text-center border rounded font-semibold" /></div>
               <div><span class="text-[10px] text-slate-500">46</span><input type="number" min="0" value="0" id="np-k2-46" class="w-full py-1 text-center border rounded font-semibold" /></div>
               <div><span class="text-[10px] text-slate-500">47</span><input type="number" min="0" value="0" id="np-k2-47" class="w-full py-1 text-center border rounded font-semibold" /></div>
+              <div><span class="text-[10px] text-slate-500">48</span><input type="number" min="0" value="0" id="np-k2-48" class="w-full py-1 text-center border rounded font-semibold" /></div>
             </div>
           </div>
         </div>
@@ -1301,7 +1313,7 @@
 
   <!-- APPLICATION LOGIC JAVASCRIPT -->
   <script>
-    const SUPPORTED_SIZES = [38, 39, 40, 41, 42, 43, 44, 45, 46, 47];
+    const SUPPORTED_SIZES = [38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48];
 
     // State toàn cục
     let globalWarehouseId = null; // null = cả 2 kho, 1 = Kho 1, 2 = Kho 2
@@ -1565,8 +1577,8 @@
       let text = rawQuery.trim();
       let targetSize = null;
 
-      // Tìm size từ 38 đến 47 (hỗ trợ cả viết liền như CT-BT47, MTD47)
-      const m = text.match(/(?:size|sz|cỡ)?\s*(?<![0-9])(3[8-9]|4[0-7])(?![0-9])/i);
+      // Tìm size từ 38 đến 48 (hỗ trợ cả viết liền như CT-BT48, MTD47)
+      const m = text.match(/(?:size|sz|cỡ)?\s*(?<![0-9])(3[8-9]|4[0-8])(?![0-9])/i);
       if (m) {
         targetSize = parseInt(m[1]);
         text = (text.substring(0, m.index) + " " + text.substring(m.index + m[0].length)).trim();
@@ -1761,8 +1773,8 @@
       currentFilterTargetSize = targetSize;
       const cat = document.getElementById("inv-category-filter").value;
 
-      // Cập nhật highlight trên thead cho các cột size (38..47)
-      [38, 39, 40, 41, 42, 43, 44, 45, 46, 47].forEach(sz => {
+      // Cập nhật highlight trên thead cho các cột size (38..48)
+      SUPPORTED_SIZES.forEach(sz => {
         const th = document.getElementById(`th-size-${sz}`);
         if (th) {
           if (targetSize === sz) {
@@ -1924,6 +1936,7 @@
           ${renderSizeCell(45)}
           ${renderSizeCell(46)}
           ${renderSizeCell(47)}
+          ${renderSizeCell(48)}
 
           <!-- Total Stock -->
           <td class="py-3 px-3 text-center font-extrabold text-sm text-slate-900 border-b border-slate-200/80 border-l border-slate-200/60 bg-slate-50/50">

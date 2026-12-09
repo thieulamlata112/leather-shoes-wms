@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import List, Dict, Any, Optional
 
 DB_FILE = os.path.join(os.path.dirname(__file__), "warehouse.db")
-SUPPORTED_SIZES = [38, 39, 40, 41, 42, 43, 44, 45, 46, 47]
+SUPPORTED_SIZES = [38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48]
 
 def get_db():
     conn = sqlite3.connect(DB_FILE)
