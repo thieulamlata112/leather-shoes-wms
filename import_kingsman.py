@@ -141,21 +141,34 @@ def run_import():
                 prices[code]['retail'] = p_val
 
     # 3. Thu thập dữ liệu tồn kho từ sheet 'Kho' (Cửa Hàng) và sheet 'Ở Nhà' (Kho Tổng)
-    # Dải size chuẩn từ 38 đến 47
-    SIZES = [38, 39, 40, 41, 42, 43, 44, 45, 46, 47]
+    # Dải size chuẩn từ 38 đến 48
+    SIZES = [38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48]
 
     sh_store = wb_val['Kho'] # Cửa hàng (Kho 2)
     sh_home = wb_val['Ở Nhà'] # Kho tổng (Kho 1)
 
+    def read_sheet_size_cols(ws):
+        col_map = {}
+        for col_idx in range(2, ws.max_column + 1):
+            hdr = ws.cell(row=1, column=col_idx).value
+            if isinstance(hdr, (int, float)) and int(hdr) in SIZES:
+                col_map[int(hdr)] = col_idx
+            elif isinstance(hdr, str) and hdr.strip().isdigit() and int(hdr.strip()) in SIZES:
+                col_map[int(hdr.strip())] = col_idx
+        return col_map
+
+    store_size_cols = read_sheet_size_cols(sh_store)
+    home_size_cols = read_sheet_size_cols(sh_home)
+
     # Đọc tồn kho Cửa Hàng (Kho 2)
-    # Header: cột 1 là Code, cột 2 là size 38, ..., cột 11 là size 47
     store_stock = {} # code -> {size: qty}
     for r in range(2, sh_store.max_row + 1):
         code = clean_code(sh_store.cell(row=r, column=1).value)
         if not code: continue
         store_stock[code] = {}
-        for c_idx, sz in enumerate(SIZES, 2):
-            val = sh_store.cell(row=r, column=c_idx).value
+        for sz in SIZES:
+            c_idx = store_size_cols.get(sz)
+            val = sh_store.cell(row=r, column=c_idx).value if c_idx else 0
             qty = int(val) if isinstance(val, (int, float)) and val > 0 else 0
             store_stock[code][sz] = qty
 
@@ -165,8 +178,9 @@ def run_import():
         code = clean_code(sh_home.cell(row=r, column=1).value)
         if not code: continue
         home_stock[code] = {}
-        for c_idx, sz in enumerate(SIZES, 2):
-            val = sh_home.cell(row=r, column=c_idx).value
+        for sz in SIZES:
+            c_idx = home_size_cols.get(sz)
+            val = sh_home.cell(row=r, column=c_idx).value if c_idx else 0
             qty = int(val) if isinstance(val, (int, float)) and val > 0 else 0
             home_stock[code][sz] = qty
 
@@ -191,7 +205,7 @@ def run_import():
         p_id = cursor.lastrowid
         product_id_map[code] = p_id
 
-        # Tạo các biến thể size từ 38 đến 47
+        # Tạo các biến thể size từ 38 đến 48
         for sz in SIZES:
             barcode = f"{code}-{sz}"
             cursor.execute("""

@@ -307,7 +307,7 @@ def extract_product_and_items(text: str, all_products: List[Dict[str, Any]]) -> 
                 items.insert(0, {"size": sz, "quantity": qty})
                 remaining = remaining[:m.start()] + " " + remaining[m.end():]
 
-    # 6. Mẫu đơn truyền thống: Tìm 1 size duy nhất (38-47)
+    # 6. Mẫu đơn truyền thống: Tìm 1 size duy nhất (38-48)
     if not items:
         m_sz = re.search(r'(?:size|sz|cỡ|kích\s*cỡ)\s*[:\-\s]?\s*(3[8-9]|4[0-8])\b', remaining, re.I)
         if m_sz:

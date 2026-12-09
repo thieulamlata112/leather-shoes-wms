@@ -138,7 +138,50 @@ def init_db():
     conn.commit()
     seed_initial_data(conn)
     ensure_default_accessories(conn)
+    ensure_supported_sizes(conn)
     conn.close()
+
+def ensure_supported_sizes(conn):
+    """Đảm bảo mọi mẫu giày theo dõi size đều có đầy đủ biến thể size 38-48 và dòng tồn kho ở mọi kho."""
+    cursor = conn.cursor()
+    wh_ids = [r["id"] for r in cursor.execute("SELECT id FROM warehouses;").fetchall()]
+    if not wh_ids:
+        return
+    products = cursor.execute(
+        "SELECT id, code FROM products WHERE COALESCE(has_size, 1) = 1;"
+    ).fetchall()
+    changed = False
+    for prod in products:
+        p_id = prod["id"]
+        code = prod["code"]
+        existing_sizes = {
+            r["size"]: r["id"]
+            for r in cursor.execute(
+                "SELECT id, size FROM product_variants WHERE product_id = ?;", (p_id,)
+            ).fetchall()
+        }
+        for sz in SUPPORTED_SIZES:
+            v_id = existing_sizes.get(sz)
+            if not v_id:
+                barcode = f"{code}-{sz}"
+                cursor.execute(
+                    "INSERT OR IGNORE INTO product_variants (product_id, size, barcode) VALUES (?, ?, ?);",
+                    (p_id, sz, barcode)
+                )
+                row = cursor.execute(
+                    "SELECT id FROM product_variants WHERE product_id = ? AND size = ?;",
+                    (p_id, sz)
+                ).fetchone()
+                v_id = row["id"] if row else None
+                changed = True
+            if v_id:
+                for wh_id in wh_ids:
+                    cursor.execute(
+                        "INSERT OR IGNORE INTO inventory (variant_id, warehouse_id, quantity) VALUES (?, ?, 0);",
+                        (v_id, wh_id)
+                    )
+    if changed:
+        conn.commit()
 
 def ensure_default_accessories(conn):
     """Đảm bảo các mã phụ kiện không size (như Dây Lưng) luôn tồn tại để lên phiếu xuất & báo cáo."""
