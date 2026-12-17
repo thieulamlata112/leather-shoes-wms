@@ -109,6 +109,12 @@
             </button>
           </div>
 
+          <!-- Cloud Sync Status Button -->
+          <button id="cloud-sync-btn" onclick="manualCloudSyncNow()" class="flex items-center space-x-1.5 bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all" title="Trạng thái sao lưu dữ liệu đám mây">
+            <i data-lucide="cloud" class="w-4 h-4 text-slate-400"></i>
+            <span id="cloud-sync-label" class="hidden sm:inline">Cloud...</span>
+          </button>
+
           <!-- Re-sync Excel Button -->
           <button onclick="triggerExcelReSync()" class="flex items-center space-x-1.5 bg-sky-600/20 text-sky-300 hover:bg-sky-600/30 border border-sky-500/30 px-3 py-1.5 rounded-lg text-xs font-medium transition-all" title="Đồng bộ lại từ D:\Downloads\KingsMan (1).xlsx">
             <i data-lucide="refresh-cw" class="w-4 h-4 text-sky-400"></i>
@@ -165,6 +171,24 @@
 
     </div>
   </header>
+
+  <!-- CLOUD SYNC WARNING BANNER (chỉ hiện nếu chưa bật GITHUB_TOKEN trên Render hoặc gặp lỗi lưu Cloud) -->
+  <div id="cloud-sync-warning-banner" class="hidden bg-rose-600 text-white border-b border-rose-700 shadow-sm">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+      <div class="flex items-center space-x-2">
+        <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-300 flex-shrink-0"></i>
+        <span id="cloud-sync-warning-text" class="font-medium"></span>
+      </div>
+      <div class="flex items-center space-x-2 flex-shrink-0">
+        <button id="cloud-sync-retry-btn" onclick="manualCloudSyncNow()" class="hidden px-3 py-1 rounded-lg bg-white text-rose-700 hover:bg-rose-50 font-bold transition-all">
+          Lưu Cloud Ngay
+        </button>
+        <a href="/api/backup/db" class="px-3 py-1 rounded-lg bg-rose-800 hover:bg-rose-900 text-white font-semibold transition-all">
+          Tải file dự phòng (.db)
+        </a>
+      </div>
+    </div>
+  </div>
 
   <!-- MAIN CONTENT AREA -->
   <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6">
@@ -1325,11 +1349,108 @@
     document.addEventListener("DOMContentLoaded", () => {
       lucide.createIcons();
       loadNetworkInfo();
+      loadCloudSyncStatus();
       refreshDashboard();
       loadProducts();
       initSingleBoxListeners();
 
     });
+
+    // --- TRẠNG THÁI SAO LƯU ĐÁM MÂY (CLOUD SYNC) ---
+    let _cloudSyncLastStatus = null;
+
+    async function loadCloudSyncStatus() {
+      try {
+        const res = await fetch("/api/cloud-sync/status");
+        if (!res.ok) return;
+        const st = await res.json();
+        _cloudSyncLastStatus = st;
+        renderCloudSyncStatus(st);
+      } catch (err) {
+        console.error("Lỗi kiểm tra trạng thái Cloud Sync:", err);
+      }
+    }
+
+    function renderCloudSyncStatus(st) {
+      const btn = document.getElementById("cloud-sync-btn");
+      const banner = document.getElementById("cloud-sync-warning-banner");
+      const bannerText = document.getElementById("cloud-sync-warning-text");
+      const retryBtn = document.getElementById("cloud-sync-retry-btn");
+      if (!btn || !st) return;
+
+      if (st.enabled && st.state === "synced") {
+        const timeShort = st.last_synced_at ? st.last_synced_at.split(" ")[0].slice(0, 5) : "OK";
+        btn.className = "flex items-center space-x-1.5 bg-emerald-600/20 text-emerald-300 hover:bg-emerald-600/30 border border-emerald-500/40 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all";
+        btn.title = `Đã lưu an toàn trên Cloud (${st.repo}@${st.branch})\nLần lưu cuối: ${st.last_synced_at || '-'}\nLý do: ${st.last_reason || '-'}\nDung lượng: ${st.db_size_kb || 0} KB (nén ${st.gz_size_kb || 0} KB)\nBấm để sao lưu ngay lập tức.`;
+        btn.innerHTML = `<i data-lucide="cloud-check" class="w-4 h-4 text-emerald-400"></i><span id="cloud-sync-label" class="hidden sm:inline">Đã lưu Cloud (${timeShort})</span>`;
+        if (banner) banner.classList.add("hidden");
+      } else if (st.enabled && st.state === "syncing") {
+        btn.className = "flex items-center space-x-1.5 bg-amber-500/20 text-amber-300 border border-amber-400/40 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all";
+        btn.title = "Đang sao lưu dữ liệu lên Cloud GitHub...";
+        btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 text-amber-400 animate-spin"></i><span id="cloud-sync-label" class="hidden sm:inline">Đang lưu Cloud...</span>`;
+      } else if (st.enabled && st.state === "error") {
+        btn.className = "flex items-center space-x-1.5 bg-rose-600 text-white hover:bg-rose-500 border border-rose-400 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all animate-pulse";
+        btn.title = `Lỗi sao lưu Cloud: ${st.last_error || 'Không xác định'}. Bấm để thử lại ngay!`;
+        btn.innerHTML = `<i data-lucide="cloud-off" class="w-4 h-4 text-white"></i><span id="cloud-sync-label" class="hidden sm:inline">Lỗi lưu Cloud!</span>`;
+        if (banner && bannerText) {
+          bannerText.textContent = `CẢNH BÁO: Lỗi sao lưu lên Cloud GitHub (${st.last_error || 'mất kết nối'}). Vui lòng bấm "Lưu Cloud Ngay" trước khi thoát trang!`;
+          if (retryBtn) retryBtn.classList.remove("hidden");
+          banner.classList.remove("hidden");
+        }
+      } else if (!st.enabled && st.is_render) {
+        btn.className = "flex items-center space-x-1.5 bg-rose-600 text-white hover:bg-rose-500 border border-rose-400 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all";
+        btn.title = "Chưa cấu hình biến GITHUB_TOKEN trên Render! Dữ liệu sẽ bị mất khi Render ngủ đông.";
+        btn.innerHTML = `<i data-lucide="cloud-off" class="w-4 h-4 text-amber-200"></i><span id="cloud-sync-label" class="hidden sm:inline">Chưa bật Cloud</span>`;
+        if (banner && bannerText) {
+          bannerText.textContent = "CHƯA BẬT LƯU CLOUD TRÊN RENDER — Dữ liệu mới nhập có thể bị mất khi thoát web! Hãy thêm biến GITHUB_TOKEN vào mục Environment trên Render.";
+          if (retryBtn) retryBtn.classList.add("hidden");
+          banner.classList.remove("hidden");
+        }
+      } else {
+        btn.className = "flex items-center space-x-1.5 bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all";
+        btn.title = "Đang chạy máy tính nội bộ (Local). Dữ liệu lưu trực tiếp vào warehouse.db trên máy tính này.";
+        btn.innerHTML = `<i data-lucide="hard-drive" class="w-4 h-4 text-slate-400"></i><span id="cloud-sync-label" class="hidden sm:inline">Lưu Nội Bộ</span>`;
+        if (banner) banner.classList.add("hidden");
+      }
+      lucide.createIcons();
+    }
+
+    async function manualCloudSyncNow() {
+      if (_cloudSyncLastStatus && !_cloudSyncLastStatus.enabled) {
+        if (_cloudSyncLastStatus.is_render) {
+          showToast("Cần thêm biến môi trường GITHUB_TOKEN trên Render để bật tự động lưu Cloud!", "error");
+        } else {
+          showToast("Máy tính nội bộ đã lưu trực tiếp vào file warehouse.db trên ổ cứng!", "info");
+        }
+        return;
+      }
+      const btn = document.getElementById("cloud-sync-btn");
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 text-amber-400 animate-spin"></i><span class="hidden sm:inline">Đang lưu...</span>`;
+        lucide.createIcons();
+      }
+      try {
+        const res = await fetch("/api/cloud-sync/sync-now", { method: "POST" });
+        const data = await res.json();
+        if (data.status) {
+          _cloudSyncLastStatus = data.status;
+          renderCloudSyncStatus(data.status);
+        } else {
+          await loadCloudSyncStatus();
+        }
+        if (data.synced) {
+          showToast("☁️ Đã sao lưu toàn bộ dữ liệu an toàn lên Cloud GitHub!", "success");
+        } else {
+          showToast(`Lỗi lưu Cloud: ${data.error || 'Không thể kết nối GitHub'}`, "error");
+        }
+      } catch (err) {
+        showToast("Lỗi mạng khi gọi sao lưu Cloud!", "error");
+        await loadCloudSyncStatus();
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
 
     // Format tiền tệ VNĐ
     function formatVND(amount) {
@@ -1554,6 +1675,7 @@
         const res = await fetch(url);
         allProducts = await res.json();
         renderInventoryTable(allProducts);
+        loadCloudSyncStatus();
       } catch (err) {
         console.error("Lỗi tải danh mục giày:", err);
       }
@@ -3203,6 +3325,7 @@
         cachedTransactionList = await res.json();
         historyDisplayLimit = 50;
         filterTransactionHistory();
+        loadCloudSyncStatus();
       } catch (err) {
         if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-rose-500 font-medium">Lỗi kết nối máy chủ khi tải lịch sử giao dịch.</td></tr>`;
       }

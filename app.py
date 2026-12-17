@@ -12,11 +12,14 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 
 import database
+import cloud_sync
 
 from contextlib import asynccontextmanager
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Tải dữ liệu mới nhất từ Cloud GitHub (nhánh data-backup) trước khi khởi tạo DB
+    cloud_sync.pull_from_cloud(database.DB_FILE)
     database.init_db()
     yield
 
@@ -119,7 +122,8 @@ def get_product(product_id: int):
 def create_new_product(payload: NewProductRequest):
     try:
         new_prod = database.create_product(payload.dict())
-        return {"success": True, "product": new_prod}
+        sync_res = cloud_sync.push_to_cloud(database.DB_FILE, reason=f"Thêm mẫu {payload.code}")
+        return {"success": True, "product": new_prod, "cloud_sync": sync_res}
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Lỗi khi thêm mẫu giày: {str(e)}")
 
@@ -156,6 +160,9 @@ def create_transaction(payload: CreateTransactionRequest):
 
     try:
         res = database.execute_stock_transaction(data)
+        sync_res = cloud_sync.push_to_cloud(database.DB_FILE, reason=f"Tạo phiếu {t_type}")
+        if isinstance(res, dict):
+            res["cloud_sync"] = sync_res
         return res
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -179,7 +186,13 @@ def natural_language_transaction(req: NLTransactionRequest):
         else:
             result = parse_and_create_transaction(req.text)
             if result.get("success"):
-                return {"success": True, "message": result["message"], "data": result.get("parsed", {})}
+                sync_res = cloud_sync.push_to_cloud(database.DB_FILE, reason="Nhập liệu toàn năng")
+                return {
+                    "success": True,
+                    "message": result["message"],
+                    "data": result.get("parsed", {}),
+                    "cloud_sync": sync_res,
+                }
             else:
                 return {"success": False, "error": result.get("error"), "parsed": result.get("parsed", {})}
     except Exception as e:
@@ -193,6 +206,9 @@ def cancel_transaction(transaction_id: int):
     """Hủy phiếu giao dịch và tự động hoàn trả tồn kho."""
     try:
         res = database.cancel_transaction(transaction_id)
+        sync_res = cloud_sync.push_to_cloud(database.DB_FILE, reason=f"Hủy phiếu #{transaction_id}")
+        if isinstance(res, dict):
+            res["cloud_sync"] = sync_res
         return res
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -204,6 +220,9 @@ def restore_transaction(transaction_id: int):
     """Khôi phục phiếu giao dịch đã hủy nhầm và cập nhật lại tồn kho."""
     try:
         res = database.restore_transaction(transaction_id)
+        sync_res = cloud_sync.push_to_cloud(database.DB_FILE, reason=f"Khôi phục phiếu #{transaction_id}")
+        if isinstance(res, dict):
+            res["cloud_sync"] = sync_res
         return res
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -215,6 +234,9 @@ def update_transaction(transaction_id: int, payload: UpdateTransactionRequest):
     """Chỉnh sửa thủ công phiếu giao dịch (khách hàng, mặt hàng, số lượng, giá, kho, ghi chú)."""
     try:
         res = database.update_transaction(transaction_id, payload.dict(exclude_unset=True))
+        sync_res = cloud_sync.push_to_cloud(database.DB_FILE, reason=f"Sửa phiếu #{transaction_id}")
+        if isinstance(res, dict):
+            res["cloud_sync"] = sync_res
         return res
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -226,9 +248,25 @@ def resync_from_excel():
     try:
         import import_kingsman
         import_kingsman.run_import()
-        return {"success": True, "message": "Đã đồng bộ lại toàn bộ dữ liệu từ file Excel KingsMan (2).xlsx thành công!"}
+        sync_res = cloud_sync.push_to_cloud(database.DB_FILE, reason="Đồng bộ lại từ Excel", force=True)
+        return {
+            "success": True,
+            "message": "Đã đồng bộ lại toàn bộ dữ liệu từ file Excel KingsMan (2).xlsx thành công!",
+            "cloud_sync": sync_res,
+        }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Lỗi khi đồng bộ: {str(e)}")
+
+@app.get("/api/cloud-sync/status")
+def get_cloud_sync_status():
+    """Trả về trạng thái đồng bộ dữ liệu đám mây GitHub."""
+    return cloud_sync.get_status(database.DB_FILE)
+
+@app.post("/api/cloud-sync/sync-now")
+def trigger_cloud_sync_now():
+    """Sao lưu dữ liệu lên Cloud GitHub ngay lập tức (thủ công)."""
+    res = cloud_sync.push_to_cloud(database.DB_FILE, reason="Sao lưu thủ công từ giao diện", force=True)
+    return res
 
 @app.get("/api/backup/db")
 def backup_database_file():
