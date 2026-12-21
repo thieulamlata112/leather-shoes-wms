@@ -1674,7 +1674,7 @@
         }
         const res = await fetch(url);
         allProducts = await res.json();
-        renderInventoryTable(allProducts);
+        filterInventoryTable();
         loadCloudSyncStatus();
       } catch (err) {
         console.error("Lỗi tải danh mục giày:", err);
@@ -1931,14 +1931,14 @@
         return matchKeyword && matchSize && matchCat;
       });
 
-      // Nếu có targetSize, ưu tiên đưa sản phẩm CÒN HÀNG ở size đó lên đầu
+      // Nếu có targetSize, ưu tiên đưa sản phẩm CÒN HÀNG ở size đó (theo kho đang chọn) lên đầu
       if (targetSize) {
         filtered.sort((a, b) => {
           const va = a.variants.find(v => v.size === targetSize);
           const vb = b.variants.find(v => v.size === targetSize);
-          const totalA = va ? va.stock_total : 0;
-          const totalB = vb ? vb.stock_total : 0;
-          return totalB - totalA;
+          const qtyA = va ? (va.display_quantity ?? va.stock_total ?? 0) : 0;
+          const qtyB = vb ? (vb.display_quantity ?? vb.stock_total ?? 0) : 0;
+          return qtyB - qtyA;
         });
       }
 
